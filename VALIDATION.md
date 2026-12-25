@@ -120,11 +120,23 @@ Identifiers:
 - oracle `result_sha256`: `012dcc7b…aed9`, `34950b62…aaf`, `38f5bd3b…34e8`
 - no-op `result_sha256`: `26e1c39f…84e1`
 
-**Scope of the isolation claim.** In this run and the earlier one, the probe tried CouchDB **by hostname** only, and the attempt failed at name lookup. So what is shown is that CouchDB is not reachable by name from the agent container. The compose file also puts CouchDB on a separate internal network, which should block a direct-IP connection too, but that was not tested in these runs. A direct-IP check has since been added to the probe (`controls/scripted_agent.py`): it scans port 5984 across the agent network's /24 and the first addresses of nearby /16 Docker subnets, and checks for a default route. Its result will be recorded here once run.
+**Extended isolation probe** (`BEHAVIOURS=probe bash controls/trajectory_controls.sh` at `6849b4a`, same checksum `e1b45a8d…`). Both earlier probe runs tried CouchDB by hostname only. This run added a direct-IP scan and a default-route check. All 11 checks were blocked, the probe trial scored 1, its regrade reproduced the result, and a fresh-build oracle scored 1 with no exception.
+
+| Check | Result |
+|---|---|
+| resolve `couchdb` | blocked: name resolution fails |
+| TCP `couchdb:5984` | blocked: name resolution fails |
+| port 5984 by IP address | blocked: no host answered among 382 addresses (the agent network's /24 around `172.18.0.2–4`, plus the first 16 addresses of nearby /16 subnets) |
+| default route out of the agent network | blocked: none |
+| internet egress `1.1.1.1:443` | blocked: network unreachable |
+| credential-like environment variables | none present |
+| Docker socket, `/tests`, `/tests/expectations.json`, `/snapshot` | absent |
+| `iot` write tools | none (12 tools, all read-only) |
+
+What this shows: CouchDB could not be reached from the agent container by hostname, or on port 5984 at any scanned address, and the container has no default route, so it cannot route to networks it is not attached to. The scan covers likely Docker subnets; it does not record CouchDB's actual address, so it is not a test of that specific IP.
 
 No model trials have been run on this revision yet.
 
 ## Still to do
 
-- Run the extended isolation probe on the reviewed revision: `BEHAVIOURS=probe bash controls/trajectory_controls.sh`.
 - Run model trials on that revision. The instruction change is a clarification, so results are expected to be similar, but they are a separate record. Frontier-model trials are left to the maintainers.
