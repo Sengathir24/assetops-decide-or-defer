@@ -139,4 +139,4 @@ No model trials have been run on this revision yet.
 
 ## Still to do
 
-- Run model trials on that revision. The instruction change is a clarification, so results are expected to be similar, but they are a separate record. Frontier-model trials are left to the maintainers.
+- Run model trials on the reviewed revision (`e1b45a8d…`). The instruction change is a clarification, so results are expected to be similar, but they are a separate record. Frontier-model trials are left to the maintainers.
