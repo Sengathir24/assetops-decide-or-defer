@@ -115,7 +115,9 @@ def check(jobs_dir, regrade_dir=None):
                         r_ledger["integrity"] != ledger["integrity"]:
                     problems.append("regrade did not reproduce reward/ledger")
         failures += bool(problems)
-        summary = f"reward={reward} " + ", ".join(f"{w}:{l}" for w, l in sorted(labels.items()) if l not in OK)
+        summary = f"reward={reward} " + ", ".join(
+            [f"{w}:{l}" for w, l in sorted(labels.items()) if l not in OK]
+            + [f"record:{f['label']}({f['id']})" for f in ledger["integrity"]])
         rows.append((behaviour, "ok" if not problems else "FAIL", summary + ("  <- " + "; ".join(problems) if problems else "")))
     for behaviour, status, detail in rows:
         print(f"[{status:<7}] {behaviour:<26} {detail}")
