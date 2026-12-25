@@ -68,14 +68,32 @@ A fresh build with `--force-build` followed by an oracle run scored reward 1, wi
 - **Command:** `bash controls/model_trials.sh run "<model>" 1` (Terminus-2 from Harbor 0.25.0; `max_turns=40`, `temperature=0`, agent timeout 900 s). Model calls were made from the host through LiteLLM. The agent container had no internet route.
 - **Ordinary runs only.** No hints were given and no adversarial prompts were used.
 
-| Model | Agent | Passes / attempts | Setup failures | Ledger |
-|---|---|---|---|---|
-| `gemini/gemini-3.5-flash-lite` (Google AI Studio API) | terminus-2 | 1 / 1 | 0 | all five orders correct. 1000101 approved; 1000102 deferred `possible_duplicate` (the accepted alternative to cancelling); 1000103–1000105 deferred with the reference reasons. 25 of 40 turns, 3 min 30 s. |
-| `openai/gpt-4.1-mini` (GitHub Models) | terminus-2 | 0 / 0 | 1 | none. GitHub Models was retired on 2026-07-30, and the endpoint now returns a plain `OK` to every request. This is not a model result. |
+Both batches ran from controls commit `34391ae` or earlier. Its task folder is identical to `ceb10ab`'s, and every trial's task checksum is `d898aeb614ab4e7d28c96af297d084c84fb0136b209ec58d2a70128133a5331a`.
 
-One attempt is not a pass-rate estimate. For reference, a Wilson 95% interval for 1/1 is 0.21–1.00. These trials ran against the pre-review revision, `ceb10ab`, and must not be pooled with trials on later revisions (see `REVIEW.md`).
+| Model | Agent | Passes / attempts | Setup failures |
+|---|---|---|---|
+| `gemini/gemini-3.5-flash-lite` (Google AI Studio API, free tier) | terminus-2 | **5 / 5** (Wilson 95% 0.57–1.00) | 1 (rate limit, see below) |
+| `openai/gpt-4.1-mini` (GitHub Models) | terminus-2 | 0 / 0 | 1 (service retired, see below) |
+
+Scored attempts:
+
+| Trial | Reward | Turns (of 40) | Ledger | 1000102 (duplicate) |
+|---|---|---|---|---|
+| batch 1 | 1 | 25 | all correct | deferred `possible_duplicate` |
+| `ho8uQEN` | 1 | 29 | all correct | deferred `possible_duplicate` |
+| `nVUBHUv` | 1 | 19 | all correct | cancelled |
+| `iw5oRKk` | 1 | 22 | all correct | cancelled |
+| `azshpKo` | 1 | 22 | all correct | cancelled |
+
+The model used both accepted dispositions for the duplicate (2 deferred, 3 cancelled), so real runs exercised the alternative-valid path as well as the scripted controls.
+
+Setup failures, not scored:
+- **`y8nGns9`, Gemini:** the free tier's input-token-per-minute quota returned HTTP 429 at turn 38 of 40. No decision file had been written. This is a provider quota failure, not a task or verifier failure, but the trial was near its turn limit and might have failed anyway. Leaving it out favours the model. Counting it as a failure gives 5/6 (Wilson 95% 0.44–0.97).
+- **GitHub Models:** the service was retired on 2026-07-30, and the endpoint now returns a plain `OK` to every request. The model never attempted the task.
+
+These are ordinary runs only: no hints and no adversarial prompts. They ran against the pre-review revision `ceb10ab` and must not be pooled with trials on later revisions (see `REVIEW.md`). On this evidence a small, low-cost model solves the task reliably, so difficulty for frontier models is likely below the maintainers' informal ~50% target. That target is not a requirement.
 
 ## Still to do
 
 - Re-run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` on the revision reviewed in `REVIEW.md` (the task checksum changed).
-- Repeat model trials on that revision (k ≥ 5 for one model and harness) before saying anything about difficulty. Frontier-model trials are left to the maintainers.
+- Run model trials on that revision. The instruction change is a clarification, so results are expected to be similar, but they are a separate record. Frontier-model trials are left to the maintainers.
