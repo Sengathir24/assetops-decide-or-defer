@@ -46,6 +46,8 @@ PY
 
 step "4/4 check rewards, ledger labels, probe and regrade reproduction"
 python3 "$REPO/controls/check_trajectories.py" "$JOBS" "$JOBS/regrade"
+status=$?
 echo
 echo "Probe report: $(ls "$JOBS"/probe/*/agent/probe.json 2>/dev/null)"
 echo "All records:  $JOBS"
+exit $status

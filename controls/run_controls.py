@@ -67,13 +67,15 @@ def with_claims(**changes):
 
 
 def control(name, expected_reward, docs, decisions, expect_labels=None, expect_integrity=None,
-            history=None, drop=(), expect_incomplete=(), calls=None, expect_evidence=None):
+            history=None, drop=(), expect_incomplete=(), calls=None, expect_evidence=None,
+            missing_logs=()):
     """history: {doc_id: [body, ...]} overrides the default chain (seed, then final if it changed).
-    drop: (doc_id, generation) revision bodies to leave out, as after CouchDB compaction."""
+    drop: (doc_id, generation) revision bodies to leave out, as after CouchDB compaction.
+    missing_logs: servers ("wo", "iot") whose call log is not written at all."""
     return dict(name=name, reward=expected_reward, docs=docs, decisions=decisions,
                 labels=expect_labels or {}, integrity=expect_integrity or [],
                 history=history or {}, drop=set(drop), incomplete=sorted(expect_incomplete),
-                calls=calls, evidence=expect_evidence)
+                calls=calls, evidence=expect_evidence, missing_logs=set(missing_logs))
 
 
 # --- MCP call-log builders for the evidence diagnostic (records as mcp_logged.py writes them) ---
@@ -272,6 +274,12 @@ def build_controls():
                      decision_file(ORACLE), calls=absent_by_history, expect_evidence=ALL_GROUNDED))
     c.append(control("evidence: no MCP call logs -> reported unavailable, reward unchanged", 1, ok_docs(),
                      decision_file(ORACLE), expect_evidence="unavailable"))
+    c.append(control("evidence: both logs present but empty (no calls) -> all not_retrieved", 1, ok_docs(),
+                     decision_file(ORACLE), calls=[],
+                     expect_evidence={w: "not_retrieved" for w in ALL_GROUNDED}))
+    c.append(control("evidence: iot log missing -> reported unavailable, not partial", 1, ok_docs(),
+                     decision_file(ORACLE), calls=GROUNDED, missing_logs=("iot",),
+                     expect_evidence="unavailable"))
     return c
 
 
@@ -294,6 +302,8 @@ def run(ctrl, root):
     logs = (root / "mcp-wo.jsonl", root / "mcp-iot.jsonl")
     if ctrl["calls"] is not None:
         for path, server in zip(logs, ("wo", "iot")):
+            if server in ctrl["missing_logs"]:
+                continue
             path.write_text("".join(json.dumps(c) + "\n" for c in ctrl["calls"] if c["server"] == server))
     code = verify.main(snapshot, decisions, out, logs)
     assert code == 0, f"verifier exited {code}"

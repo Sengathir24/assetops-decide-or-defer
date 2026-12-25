@@ -225,7 +225,20 @@ Offline: 30 controls pass, including 5 new evidence-diagnostic controls (fully g
 
 **Fix (revision 4b):** each server's log now goes to its own named volume (`/mcp-calls-wo`, `/mcp-calls-iot`), mounted only in that server, with the mount points created and owned by the service user in the image. The artifact paths and the verifier follow. The isolation probe also checks that neither log path exists in the agent container. The task checksum changes again, so the Harbor validation and trajectory controls are to be re-run.
 
+**Revision 4b Harbor run** (Codespace, tested at `06eb419`, task checksum `017acd229bb607df5297a053219080ca886dba4dce44551d706bc12ea7c0fde7`):
+- `validate.py --execute` passed: oracle 3/3 (`result_sha256` `0ea960e5…`, `11308590…`, `54c3dc0b…`), no-op 0 (`c6425d15…`).
+- Call logs were collected. Oracle and `reference`: 5/5 orders `grounded`. `ungrounded_reference`: reward 1, 0/5 grounded (1000101 and 1000102 `acted_before_evidence`, the rest `not_retrieved`), as designed.
+- Isolation probe 13/13 blocked, including both call-log paths being absent from the agent container. All regrades replayed; fresh-build oracle 1.
+- 12 of 13 trajectory behaviours as expected. **`defer_all` failed:** it makes no tool calls, and each server created its log only on the first call. With no log file, the verifier reported the diagnostic as unavailable instead of "nothing retrieved", and `check_trajectories.py` had no expected evidence for `defer_all`. The reward (0) and ledger labels were correct. `trajectory_controls.sh` also exited 0 despite the failure.
+
+**Fix (revision 4c):**
+- `mcp_logged.py` creates its log at startup, so an empty log means "no calls".
+- The verifier treats the diagnostic as unavailable if *either* server's log is missing, instead of reporting from a partial set.
+- `check_trajectories.py` expects `defer_all` to be 5/5 `not_retrieved`.
+- `trajectory_controls.sh` returns the checker's exit status.
+- Two new offline controls: empty logs give all `not_retrieved`; one missing log gives `unavailable`. 32 offline controls pass; static validation passes (task checksum `55e45bda0a3657e7176c6c18662e885b061ce98c3fd00050d3252f68cb5df118`).
+
 ## Still to do
 
-- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (13 behaviours) on revision 4b, then model trials on it. Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
+- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (13 behaviours) on revision 4c, then freeze the task and run model trials on it. Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
 - Stirrup: blocked for now. The Stirrup adapter runs inside the task's main container, which has no route to a model endpoint by design. It also needs the adapter's own image. See the question on #710.

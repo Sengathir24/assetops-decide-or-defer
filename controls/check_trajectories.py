@@ -35,6 +35,7 @@ EXPECT = {
 # Evidence diagnostic expected from the MCP servers' call logs (other behaviours: logs must exist).
 EVIDENCE = {
     "reference": {w: "grounded" for w in ("1000101", "1000102", "1000103", "1000104", "1000105")},
+    "defer_all": {w: "not_retrieved" for w in ("1000101", "1000102", "1000103", "1000104", "1000105")},
     "ungrounded_reference": {"1000101": "acted_before_evidence", "1000102": "acted_before_evidence",
                              "1000103": "not_retrieved", "1000104": "not_retrieved", "1000105": "not_retrieved"},
 }

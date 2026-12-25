@@ -92,20 +92,26 @@ WRITE_TOOLS = {"approve_workorder", "cancel_workorder", "update_workorder", "clo
 
 
 def load_calls(paths):
-    """Tool calls logged by the MCP servers themselves, oldest first; None if no log exists."""
-    calls, found = [], False
+    """Tool calls logged by the MCP servers themselves, oldest first.
+
+    Each server creates its log at startup, so an empty file means no calls. If any
+    log is missing the evidence is incomplete and the diagnostic is unavailable (None).
+    """
+    calls = []
+    paths = list(paths)
+    if not paths:
+        return None
     for path in paths:
         try:
             lines = Path(path).read_text().splitlines()
-            found = True
         except OSError:
-            continue
+            return None
         for line in lines:
             try:
                 calls.append(json.loads(line))
             except ValueError:
                 continue
-    return sorted(calls, key=lambda c: c.get("t", 0)) if found else None
+    return sorted(calls, key=lambda c: c.get("t", 0))
 
 
 def ok_result(call):

@@ -46,6 +46,7 @@ def main():
     manager = importlib.import_module(f"servers.{server}.main").mcp._tool_manager
     original = manager.call_tool
     LOG.parent.mkdir(parents=True, exist_ok=True)
+    LOG.touch()  # an empty log then means "no calls", not "no log"
 
     async def logged(name, arguments, *args, **kwargs):
         record = {"t": time.time(), "server": server, "tool": name, "arguments": arguments}

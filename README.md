@@ -6,13 +6,13 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 
 | Task | Path | Status |
 |---|---|---|
-| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 on `ceb10ab` (1 rate-limit setup failure) and 5/5 on the reviewed revision `e1b45a8d…`. Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision (checksum `e1b45a8d…`) re-passed oracle/no-op, all trajectory controls and a fresh-build oracle. Revision 3 adds a revision-history check and is pending validation. Details in [VALIDATION.md](VALIDATION.md). |
+| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 on `ceb10ab` (1 rate-limit setup failure) and 5/5 on the reviewed revision `e1b45a8d…`. Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision (checksum `e1b45a8d…`) re-passed oracle/no-op, all trajectory controls and a fresh-build oracle. Revisions 3 and 4 add a revision-history check, an evidence diagnostic from server-side MCP call logs and a tiered loss matrix; revision 4c (checksum `55e45bda…`) is pending a final Harbor run. Details in [VALIDATION.md](VALIDATION.md). |
 
 `controls/` holds reviewer tooling. Nothing in it is copied into an agent image.
 
 | File | What it does |
 |---|---|
-| `run_controls.py` | Offline verifier controls (25): alternative-valid and deliberately wrong end states, including hidden intermediate actions |
+| `run_controls.py` | Offline verifier controls (32): alternative-valid and deliberately wrong end states, including hidden intermediate actions |
 | `explore_telemetry.py` | Recomputes the telemetry facts behind the reference answers |
 | `build_expectations.py` | Regenerates `tests/expectations.json` from the seed CSV, using the pinned AssetOpsBench loader |
 | `codespace_validate.sh` | Sets up the pinned runtime and runs lint, static validation, and oracle/no-op execution |
