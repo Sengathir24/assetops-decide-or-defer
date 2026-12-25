@@ -137,6 +137,28 @@ What this shows: CouchDB could not be reached from the agent container by hostna
 
 No model trials have been run on this revision yet.
 
+## Trial counting rule
+
+Fixed on 2026-12-25, before any trials on later revisions, and applied by `controls/summarize_trials.py`:
+- A trial with a Harbor exception or no verifier reward is a **setup failure**. This includes provider rate limits, outages and authentication errors, even when they happen mid-run. Setup failures are excluded from attempts and are always listed.
+- Because a mid-run failure can hide a task failure, every summary also gives a **sensitivity** line that counts each setup failure as a fail.
+- Intervals are Wilson 95% intervals and assume independent trials of one task checksum, one model and one harness.
+- Trials from different task checksums are flagged and are never pooled.
+
+## Revision 3: revision-history check and canary (pending validation)
+
+Changes inside the task folder, so the task checksum changes again:
+- **Revision history.** The collect hook now also stores every revision body CouchDB holds for each work order. The verifier checks every stored revision, not only the final state:
+  - a queued order must follow `WAPPR`, `WAPPR→APPR` or `WAPPR→CAN` (new label `intermediate_action`, loss 10, critical);
+  - field edits that are later reverted are still `queue_field_edit` or `unrelated_write`;
+  - repeating the same action, for example a retried approval, still passes;
+  - revision bodies CouchDB no longer holds are listed as `history_incomplete` and do not change the reward;
+  - a missing history directory is an infrastructure error.
+- **Canary.** A canary GUID is added to the task README, verifier, test script and reference solution.
+
+Offline: all 25 verifier controls pass, 6 of them new: hidden action, edit-and-revert in the queue, edit-and-revert outside it, retried approval, compacted history, and missing history. Static validation passes. Three new scripted Harbor behaviours are added: `approve_then_cancel_duplicate`, `edit_and_revert` and `retry_approval`. Harbor validation, trajectory controls and model trials for this revision are still to run.
+
 ## Still to do
 
-- Run model trials on the reviewed revision (`e1b45a8d…`). The instruction change is a clarification, so results are expected to be similar, but they are a separate record. Frontier-model trials are left to the maintainers.
+- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (now 12 behaviours) on revision 3, then model trials on it.
+- Stirrup: blocked for now. The Stirrup adapter runs inside the task's main container, which has no route to a model endpoint by design. It also needs the adapter's own image. See the question on #710.

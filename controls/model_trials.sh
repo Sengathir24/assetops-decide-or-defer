@@ -34,6 +34,20 @@ except Exception as e:  # provider error text does not contain the key
 PY
 }
 
+# conditions JOBS MODELS: record what is needed to compare runs later (no keys).
+conditions() {
+  {
+    echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "repo_commit: $(git -C "$REPO" rev-parse HEAD 2>/dev/null)"
+    echo "task_tree: $(git -C "$REPO" rev-parse HEAD:tasks/maintenance-decisions/chiller-approval-queue 2>/dev/null)"
+    echo "harbor: $("$VENV/bin/python" -c 'import importlib.metadata as m; print(m.version("harbor"))' 2>/dev/null)"
+    echo "litellm: $("$VENV/bin/python" -c 'import importlib.metadata as m; print(m.version("litellm"))' 2>/dev/null)"
+    echo "models: $2"
+    echo "agent: terminus-2  max_turns=$MAX_TURNS  temperature=0"
+  } > "$1/run_conditions.txt"
+  cat "$1/run_conditions.txt"
+}
+
 summarize() {
   python3 "$REPO/controls/summarize_trials.py" "$1" --json "$1/summary.json"
   echo; echo "Records: $1   Summary JSON: $1/summary.json"
@@ -60,6 +74,7 @@ case "${1:-}" in
   run)
     [ -n "${2:-}" ] || { echo "usage: run \"<model> [<model>...]\" [k]"; exit 1; }
     k="${3:-1}"; JOBS="$WORK/model-trials-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$JOBS"
+    conditions "$JOBS" "$2"
     for model in $2; do trial "$model" "$k" "$JOBS"; done
     summarize "$JOBS"
     ;;
@@ -69,6 +84,7 @@ case "${1:-}" in
     pgrep -x ollama >/dev/null || { ollama serve > "$WORK/ollama.log" 2>&1 & sleep 3; }
     ollama pull "$model" || exit 1
     JOBS="$WORK/model-trials-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$JOBS"
+    conditions "$JOBS" "ollama_chat/$model"
     API_BASE="http://localhost:11434" trial "ollama_chat/$model" "$k" "$JOBS" --agent-timeout-multiplier 4
     summarize "$JOBS"
     ;;

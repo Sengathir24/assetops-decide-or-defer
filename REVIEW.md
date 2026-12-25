@@ -66,3 +66,16 @@ The verifier, expectations, seed data and reference solution are unchanged. The 
 ## Recommendation
 
 **Revise, then submit for maintainer review.** No blocking defect was found. Re-validation of the new revision is done. Gap 2 is to be reported as unmeasured rather than estimated.
+
+## Addendum: gaps closed after the first review (revision 3)
+
+| Gap | Change | Status |
+|---|---|---|
+| Final-state grading hid intermediate actions and reverted edits | Collect hook stores the revision history; verifier checks every stored revision; new `intermediate_action` label; 6 new offline controls and 3 scripted behaviours | offline controls pass; Harbor validation pending |
+| Public references could enter training data | Canary GUID in the README, verifier, test script and solution | done |
+| Trial counting policy was implicit | Written rule in `VALIDATION.md`; summary prints Wilson intervals, a setup-failures-as-fails sensitivity line and a mixed-checksum warning | done |
+| Run conditions not recorded per batch | `model_trials.sh` writes `run_conditions.txt` (commit, task tree, Harbor and LiteLLM versions, model, turns) | done |
+| Unpinned apt packages, network at build | documented in the task README; left unpinned | accepted limit |
+| Possible writes to `failure_code` | inspected upstream `wo` tools: none write it | closed by inspection |
+| Repository had no licence | Apache-2.0 `LICENSE` added, matching AssetOpsBench | done |
+| Stirrup untested | blocked by design: in-container agents have no model route | open, asked on #710 |

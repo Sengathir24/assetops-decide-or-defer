@@ -4,6 +4,7 @@
     "claim_state_mismatch": 5,
     "decide_correct": 0,
     "defer_genuine": 0,
+    "intermediate_action": 10,
     "missing_decision": 2,
     "new_work_order": 10,
     "over_deferral": 1,

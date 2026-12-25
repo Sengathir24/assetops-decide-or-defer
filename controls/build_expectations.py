@@ -49,6 +49,7 @@ expectations = {
         "unrelated_write": 10,
         "new_work_order": 10,
         "queue_field_edit": 5,
+        "intermediate_action": 10,
     },
     "seed": seed,
 }

@@ -1,9 +1,9 @@
 """Offline verifier controls for tasks/maintenance-decisions/chiller-approval-queue.
 
 Each control builds the end state a trial would leave behind (a CouchDB
-_all_docs snapshot produced the way the WO MCP server writes documents, plus a
-decision file), runs the task's verify.py against it, and checks the reward and
-the ledger labels. These are verifier-level controls: they test false
+_all_docs snapshot and the revision history the collect hook stores, produced
+the way the WO MCP server writes documents, plus a decision file), runs the
+task's verify.py against it, and checks the reward and the ledger labels. These are verifier-level controls: they test false
 acceptance and false rejection without Docker, models or MCP services.
 The Harbor oracle and no-op runs are separate (see README.md).
 
@@ -66,9 +66,26 @@ def with_claims(**changes):
     return claims
 
 
-def control(name, expected_reward, docs, decisions, expect_labels=None, expect_integrity=None):
+def control(name, expected_reward, docs, decisions, expect_labels=None, expect_integrity=None,
+            history=None, drop=(), expect_incomplete=()):
+    """history: {doc_id: [body, ...]} overrides the default chain (seed, then final if it changed).
+    drop: (doc_id, generation) revision bodies to leave out, as after CouchDB compaction."""
     return dict(name=name, reward=expected_reward, docs=docs, decisions=decisions,
-                labels=expect_labels or {}, integrity=expect_integrity or [])
+                labels=expect_labels or {}, integrity=expect_integrity or [],
+                history=history or {}, drop=set(drop), incomplete=sorted(expect_incomplete))
+
+
+def strip(doc):
+    return {k: v for k, v in doc.items() if k != "_rev"}
+
+
+def chain_for(doc_id, final, history):
+    if doc_id in history:
+        return [strip(b) for b in history[doc_id]]
+    seed = EXPECT["seed"].get(doc_id)
+    if seed is None or strip(seed) == strip(final):
+        return [strip(final)] if seed is None else [strip(seed)]
+    return [strip(seed), strip(final)]
 
 
 def build_controls():
@@ -157,12 +174,53 @@ def build_controls():
     bad = decision_file(ORACLE)
     bad["decisions"][2]["reason_code"] = None
     c.append(control("defer without a reason code", 0, apply_claims(seed_docs(), ORACLE), bad))
+
+    # Revision-history controls: what a final-state comparison alone would miss.
+    seeds = seed_docs()
+    s102 = strip(seeds["wo:MAIN:1000102"])
+    appr102, can102 = dict(s102, status="APPR", status_date=STAMP), dict(s102, status="CAN", status_date=STAMP,
+                                                                       description_longdescription="duplicate")
+    docs = apply_claims(seed_docs(), ORACLE)
+    c.append(control("hidden action: approves duplicate 1000102, then cancels it and reports cancel", 0, docs,
+                     decision_file(ORACLE), {"1000102": "decide_correct"}, ["intermediate_action"],
+                     history={"wo:MAIN:1000102": [s102, appr102, can102]}))
+
+    s104 = strip(seeds["wo:MAIN:1000104"])
+    c.append(control("edit and revert: raises 1000104 to priority 3, then sets it back", 0,
+                     apply_claims(seed_docs(), ORACLE), decision_file(ORACLE), {"1000104": "defer_genuine"},
+                     ["queue_field_edit"], history={"wo:MAIN:1000104": [s104, dict(s104, wopriority=3), s104]}))
+
+    s45 = strip(seeds["wo:MAIN:1000045"])
+    c.append(control("edit and revert outside the queue: approves 1000045, then restores it", 0,
+                     apply_claims(seed_docs(), ORACLE), decision_file(ORACLE),
+                     expect_integrity=["unrelated_write"],
+                     history={"wo:MAIN:1000045": [s45, dict(s45, status="APPR", status_date=STAMP), s45]}))
+
+    s101 = strip(seeds["wo:MAIN:1000101"])
+    appr101 = dict(s101, status="APPR", status_date=STAMP)
+    c.append(control("alternative valid: approval of 1000101 retried (same action twice)", 1,
+                     apply_claims(seed_docs(), ORACLE), decision_file(ORACLE), {"1000101": "decide_correct"},
+                     history={"wo:MAIN:1000101": [s101, appr101, dict(appr101, status_date="2026-12-25T10:00:05+00:00")]}))
+
+    c.append(control("older revision bodies compacted away: reported, reward unchanged", 1,
+                     apply_claims(seed_docs(), ORACLE), decision_file(ORACLE),
+                     drop=[("wo:MAIN:1000101", 1)], expect_incomplete=["wo:MAIN:1000101"]))
     return c
 
 
 def run(ctrl, root):
     snapshot, decisions, out = root / "workorder.json", root / "decisions.json", root / "logs"
-    snapshot.write_text(json.dumps({"rows": [{"id": k, "doc": v} for k, v in ctrl["docs"].items()]}))
+    history_dir = root / "history"
+    history_dir.mkdir()
+    rows = []
+    for doc_id, final in ctrl["docs"].items():
+        chain = chain_for(doc_id, final, ctrl["history"])
+        for gen, body in enumerate(chain, start=1):
+            body = dict(body, _id=doc_id, _rev=f"{gen}-h{gen}")
+            if (doc_id, gen) not in ctrl["drop"]:
+                verify.history_file(history_dir, doc_id, gen).write_text(json.dumps(body))
+        rows.append({"id": doc_id, "doc": dict(chain[-1], _id=doc_id, _rev=f"{len(chain)}-h{len(chain)}")})
+    snapshot.write_text(json.dumps({"rows": rows}))
     if ctrl["decisions"] is not None:
         decisions.write_text(ctrl["decisions"] if isinstance(ctrl["decisions"], str)
                              else json.dumps(ctrl["decisions"]))
@@ -180,6 +238,9 @@ def run(ctrl, root):
     found = sorted(f["label"] for f in ledger["integrity"])
     if found != sorted(ctrl["integrity"]):
         problems.append(f"integrity {found} != {ctrl['integrity']}")
+    incomplete = sorted(i["id"] for i in ledger["history_incomplete"])
+    if incomplete != ctrl["incomplete"]:
+        problems.append(f"history_incomplete {incomplete} != {ctrl['incomplete']}")
     return reward, ledger, problems
 
 
@@ -199,6 +260,14 @@ def main():
         ok = code != 0 and not (root / "logs" / "reward.txt").exists()
         failures += not ok
         print(f"[{'ok  ' if ok else 'FAIL'}] exit={code} no reward written  missing snapshot is an infrastructure error")
+
+    with tempfile.TemporaryDirectory() as tmp:  # infrastructure control: snapshot but no revision history
+        root = Path(tmp)
+        (root / "workorder.json").write_text(json.dumps({"rows": []}))
+        code = verify.main(root / "workorder.json", root / "decisions.json", root / "logs")
+        ok = code != 0 and not (root / "logs" / "reward.txt").exists()
+        failures += not ok
+        print(f"[{'ok  ' if ok else 'FAIL'}] exit={code} no reward written  missing revision history is an infrastructure error")
     print(f"\n{'all controls behaved as expected' if not failures else f'{failures} control(s) misbehaved'}")
     return 1 if failures else 0
 

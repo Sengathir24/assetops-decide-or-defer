@@ -37,7 +37,24 @@ timeout_sec = 120
 [[verifier.collect]]
 service = "couchdb"
 timeout_sec = 60
-command = "mkdir -p /snapshot && curl --fail --silent --show-error -u admin:admin-disposable-pw 'http://localhost:5984/workorder/_all_docs?include_docs=true' -o /snapshot/workorder.json"
+# Final state of every work order, then every revision body CouchDB still holds,
+# so the verifier can see actions that were later overwritten.
+command = '''
+set -e
+A=admin:admin-disposable-pw
+B=http://localhost:5984/workorder
+mkdir -p /snapshot/history
+curl --fail --silent --show-error -u "$A" "$B/_all_docs?include_docs=true" -o /snapshot/workorder.json
+for id in $(grep -o '"id":"[^_"][^"]*"' /snapshot/workorder.json | cut -d'"' -f4); do
+  enc=$(printf %s "$id" | sed 's/:/%3A/g')
+  revs=$(curl --fail --silent -u "$A" "$B/$enc?revs=true" | grep -o '"_revisions":{[^}]*}') || continue
+  n=$(printf %s "$revs" | sed 's/.*"start":\([0-9]*\).*/\1/')
+  for h in $(printf %s "$revs" | sed 's/.*"ids":\[\(.*\)\].*/\1/' | tr -d '"' | tr ',' ' '); do
+    curl --fail --silent -u "$A" "$B/$enc?rev=$n-$h" -o "/snapshot/history/$enc.$n.json" || true
+    n=$((n-1))
+  done
+done
+'''
 
 [verifier.environment]
 network_mode = "no-network"

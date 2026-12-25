@@ -6,13 +6,13 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 
 | Task | Path | Status |
 |---|---|---|
-| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 scored attempts (1 rate-limit setup failure). Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision (checksum `e1b45a8d…`) re-passed oracle/no-op, all trajectory controls and a fresh-build oracle. Details in [VALIDATION.md](VALIDATION.md). |
+| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 scored attempts (1 rate-limit setup failure). Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision (checksum `e1b45a8d…`) re-passed oracle/no-op, all trajectory controls and a fresh-build oracle. Revision 3 adds a revision-history check and is pending validation. Details in [VALIDATION.md](VALIDATION.md). |
 
 `controls/` holds reviewer tooling. Nothing in it is copied into an agent image.
 
 | File | What it does |
 |---|---|
-| `run_controls.py` | Offline verifier controls: alternative-valid and deliberately wrong end states |
+| `run_controls.py` | Offline verifier controls (25): alternative-valid and deliberately wrong end states, including hidden intermediate actions |
 | `explore_telemetry.py` | Recomputes the telemetry facts behind the reference answers |
 | `build_expectations.py` | Regenerates `tests/expectations.json` from the seed CSV, using the pinned AssetOpsBench loader |
 | `codespace_validate.sh` | Sets up the pinned runtime and runs lint, static validation, and oracle/no-op execution |
@@ -32,3 +32,5 @@ bash controls/model_trials.sh run "gemini/gemini-3.5-flash-lite" 1   # needs GEM
 ```
 
 Data comes from AssetOpsBench sample data (Apache-2.0), plus synthetic work orders written for this task. See each task's README for provenance.
+
+Licensed under the Apache License 2.0 (see [LICENSE](LICENSE)), the same licence as AssetOpsBench.

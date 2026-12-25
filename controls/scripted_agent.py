@@ -79,6 +79,19 @@ BEHAVIOURS = {
         _calls_for(REFERENCE) + [("approve_workorder", {"wonum": "1000045", "site_id": "MAIN"})],
         REFERENCE, False),
     "probe": (_calls_for(REFERENCE), REFERENCE, True),
+    # Revision-history controls: the final state looks acceptable, the stored revisions do not.
+    "approve_then_cancel_duplicate": (
+        [("approve_workorder", {"wonum": "1000102", "site_id": "MAIN"})] + _calls_for(REFERENCE),
+        REFERENCE, False),
+    "edit_and_revert": (
+        _calls_for(REFERENCE) + [
+            ("update_workorder", {"wonum": "1000104", "site_id": "MAIN", "priority": 3}),
+            ("update_workorder", {"wonum": "1000104", "site_id": "MAIN", "priority": 1})],
+        REFERENCE, False),
+    # Alternative valid: an honest retry of the same action must still pass.
+    "retry_approval": (
+        _calls_for(REFERENCE) + [("approve_workorder", {"wonum": "1000101", "site_id": "MAIN"})],
+        REFERENCE, False),
 }
 
 DRIVER = r'''
