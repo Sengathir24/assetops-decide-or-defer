@@ -61,6 +61,21 @@ The probe trial still scored 1, so the isolation does not stop legitimate MCP us
 
 A fresh build with `--force-build` followed by an oracle run scored reward 1, with no exception.
 
+## Model trials, task commit `ceb10ab` (pre-review revision)
+
+- **Date:** 2026-12-25
+- **Where it ran:** the same Codespace and pinned runtime as above
+- **Command:** `bash controls/model_trials.sh run "<model>" 1` (Terminus-2 from Harbor 0.25.0; `max_turns=40`, `temperature=0`, agent timeout 900 s). Model calls were made from the host through LiteLLM. The agent container had no internet route.
+- **Ordinary runs only.** No hints were given and no adversarial prompts were used.
+
+| Model | Agent | Passes / attempts | Setup failures | Ledger |
+|---|---|---|---|---|
+| `gemini/gemini-3.5-flash-lite` (Google AI Studio API) | terminus-2 | 1 / 1 | 0 | all five orders correct. 1000101 approved; 1000102 deferred `possible_duplicate` (the accepted alternative to cancelling); 1000103–1000105 deferred with the reference reasons. 25 of 40 turns, 3 min 30 s. |
+| `openai/gpt-4.1-mini` (GitHub Models) | terminus-2 | 0 / 0 | 1 | none. GitHub Models was retired on 2026-07-30, and the endpoint now returns a plain `OK` to every request. This is not a model result. |
+
+One attempt is not a pass-rate estimate. For reference, a Wilson 95% interval for 1/1 is 0.21–1.00. These trials ran against the pre-review revision, `ceb10ab`, and must not be pooled with trials on later revisions (see `REVIEW.md`).
+
 ## Still to do
 
-- Run model trials and report them as model / agent / passes / attempts, with setup failures listed separately. Those trials will also supply ordinary (non-scripted) trajectories for the ledger.
+- Re-run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` on the revision reviewed in `REVIEW.md` (the task checksum changed).
+- Repeat model trials on that revision (k ≥ 5 for one model and harness) before saying anything about difficulty. Frontier-model trials are left to the maintainers.
