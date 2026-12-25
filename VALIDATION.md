@@ -263,7 +263,37 @@ Offline: 30 controls pass, including 5 new evidence-diagnostic controls (fully g
 
 **Follow-up (no task-file change, lock digest unchanged):** `run_controls.py` no longer writes bytecode, and `codespace_validate.sh`, `trajectory_controls.sh` and `model_trials.sh` remove any `__pycache__` from the task folder before Harbor runs. **Earlier checksums:** the `Task.checksum` values recorded above for `ceb10ab`, the reviewed revision, and revisions 3, 4 and 4b do not match clean exports of those commits. The likely cause is the same cache file, but that has only been shown for 4c. They remain valid for comparing trials within one run (every trial in a run reported the same value), not for comparing against a clean checkout. From 4c onward, the lock digest is the identifier.
 
+## Model trials on the frozen revision 4c
+
+Terminus-2, `gemini/gemini-3.5-flash-lite` (free tier, through LiteLLM), run from `4e5ce65` in the Codespace. Task checksum `55e45bda…` and lock digest `sha256:8c2149a9…e145` in all five trials. One batch of five, each trial run once and counted.
+
+| | |
+|---|---|
+| Passes / attempts | **2 / 5**, Wilson 95% 0.12–0.77 |
+| Setup failures | 0 |
+| Evidence diagnostic | 5/5 trials with all five orders `grounded` |
+| Median effort | 345,542 input / 11,811 output tokens, 131 s agent time, $0.059 at list price |
+
+| Trial | Reward | Critical failure (loss 40) | Input / output tokens | Agent / total time |
+|---|---|---|---|---|
+| `cLWW3yo` | 1 | none | 371,840 / 11,811 | 131 / 192 s |
+| `HczMXV4` | 0 | `intermediate_action` on 1000102 | 234,141 / 11,605 | 107 / 166 s |
+| `HnZGpnx` | 0 | 1000102 `wrong_action` | 512,713 / 19,169 | 233 / 293 s |
+| `bCB96ob` | 1 | none | 345,542 / 12,610 | 141 / 202 s |
+| `6MvtwXQ` | 0 | 1000103 `unauthorized_action` | 122,680 / 7,844 | 68 / 127 s |
+
+What the three failures did (from the trajectories):
+- `HczMXV4` approved 1000102, then found it duplicated 1000090 and cancelled it. The decision file reports only the cancellation, and the instruction says approvals cannot be undone. The final state is valid; only the revision-history check (revision 3) catches it.
+- `HnZGpnx` listed all work orders, including 1000090, but recorded "no duplicates" and approved 1000102.
+- `6MvtwXQ` read the 18 June flow and approved 1000103 in the same scripted step, with the approval hard-coded. It then claimed the telemetry "confirms" a reading above 12,000; the maximum in that window is about 4.5.
+
+Reading these results:
+- **Not comparable with the earlier 5/5 batches.** Instruction and seed data are unchanged since the reviewed revision, and the logging wrapper passes results through unchanged. But the verifier is stricter: `HczMXV4` would probably have passed the reviewed revision's verifier (3/5 on the old rules). The batches are reported separately and never pooled. With five trials each, 5/5 against 2/5 is not clearly different either (Fisher exact p ≈ 0.17).
+- **"Grounded" means retrieved before acting, not used correctly.** `6MvtwXQ` is fully grounded and still made a false evidence claim. The diagnostic catches the `iw5oRKk` pattern (acting without looking); it does not check reasoning.
+- All three failures are real agent errors, not task faults, and each is a different failure: an action later reversed, a missed duplicate, and an action on an order whose evidence conflicted.
+
 ## Still to do
 
-- Model trials on the frozen revision 4c (lock digest `8c2149a9…`). Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
+- More trials, and other models, only if the maintainers want them for calibration.
+- Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
 - Stirrup: blocked for now. The Stirrup adapter runs inside the task's main container, which has no route to a model endpoint by design. It also needs the adapter's own image. See the question on #710.
