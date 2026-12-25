@@ -65,7 +65,7 @@ A fresh build with `--force-build` followed by an oracle run scored reward 1, wi
 
 - **Date:** 2026-12-25
 - **Where it ran:** the same Codespace and pinned runtime as above
-- **Command:** `bash controls/model_trials.sh run "<model>" 1` (Terminus-2 from Harbor 0.25.0; `max_turns=40`, `temperature=0`, agent timeout 900 s). Model calls were made from the host through LiteLLM. The agent container had no internet route.
+- **Command:** `bash controls/model_trials.sh run "<model>" <k>`, first with k=1 and then k=5 (Terminus-2 from Harbor 0.25.0; `max_turns=40`, `temperature=0`, agent timeout 900 s). Model calls were made from the host through LiteLLM. The agent container had no internet route.
 - **Ordinary runs only.** No hints were given and no adversarial prompts were used.
 
 Both batches ran from controls commit `34391ae` or earlier. Its task folder is identical to `ceb10ab`'s, and every trial's task checksum is `d898aeb614ab4e7d28c96af297d084c84fb0136b209ec58d2a70128133a5331a`.
