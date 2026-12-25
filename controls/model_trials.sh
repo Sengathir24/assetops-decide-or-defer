@@ -13,6 +13,8 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TASK="$REPO/tasks/maintenance-decisions/chiller-approval-queue"
+# Python caches are git-ignored but counted by Task.checksum; remove them so the checksum matches a clean checkout.
+find "$TASK" -name __pycache__ -prune -exec rm -rf {} +
 WORK="${WORK:-$HOME/aob-validate}"
 VENV="$WORK/AssetOpsBench/.venv-harbor"
 HARBOR="$VENV/bin/harbor"

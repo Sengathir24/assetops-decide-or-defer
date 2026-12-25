@@ -29,7 +29,10 @@ HARBOR=.venv-harbor/bin/harbor
 PY=.venv-harbor/bin/python
 
 step "3/6 offline verifier controls"
-python3 "$REPO/controls/run_controls.py" | grep -E '^\[|controls'
+PYTHONDONTWRITEBYTECODE=1 python3 "$REPO/controls/run_controls.py" | grep -E '^\[|controls'
+
+# Python caches are git-ignored but counted by Task.checksum; remove them so the checksum matches a clean checkout.
+find "$TASK" -name __pycache__ -prune -exec rm -rf {} +
 
 step "4/6 harbor lint"
 "$HARBOR" lint "$TASK" || echo "!! harbor lint reported findings (see above); continuing so the Docker runs still happen"

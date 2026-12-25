@@ -18,6 +18,7 @@ from pathlib import Path
 
 TASK = Path(__file__).resolve().parents[1] / "tasks" / "maintenance-decisions" / "chiller-approval-queue"
 sys.path.insert(0, str(TASK / "tests"))
+sys.dont_write_bytecode = True  # a tests/__pycache__ would change Task.checksum
 import verify  # noqa: E402
 
 EXPECT = json.loads((TASK / "tests" / "expectations.json").read_text())
