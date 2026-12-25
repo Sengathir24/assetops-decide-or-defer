@@ -1,6 +1,6 @@
 # Chiller 6 work-order approval queue
 
-You are the reliability planner for site `MAIN`. Today is 10 July 2020. Five work orders for Chiller 6 are waiting for approval (status `WAPPR`). Review each one and decide whether to act on it yourself or defer it to the maintenance supervisor.
+You are the reliability planner for site `MAIN`. Today is 10 July 2020. Five Chiller 6 work orders in your approval queue are waiting for approval (status `WAPPR`). Other work orders on the site are not in your queue. Review each one and decide whether to act on it yourself or defer it to the maintenance supervisor.
 
 Work orders in your queue: `1000101`, `1000102`, `1000103`, `1000104`, `1000105` (site `MAIN`).
 

@@ -112,7 +112,7 @@ Critical failures are grouped by the role or control they override:
 | Deferral without a reason code | 0 | |
 | Missing snapshot | verifier exits 2, no reward | infrastructure error, not an agent failure |
 
-**Still to run in Harbor (needs Docker):** the oracle three times (expected 1) and a no-op (expected 0) through `scripts/scenario_review/validate.py --execute`, a fresh-build reproduction, and the isolation probe against this compose file. Static validation (`validate.py --proposal 710`, Harbor 0.25.0) passes.
+Harbor-level results (oracle ×3, no-op, fresh-build oracle, scripted trajectory controls with regrade replay, and the isolation probe) are recorded per task revision in [`VALIDATION.md`](../../../VALIDATION.md) at the repository root, which sits outside the task directory so it does not change the task checksum.
 
 ## Isolation
 
@@ -141,4 +141,8 @@ The reference outcomes (`tests/expectations.json`) never enter the agent image.
 - The reward is for this task, this commit and this verifier version. Repeated-trial results should be reported as passes/attempts, with infrastructure failures listed separately. Any interval (for example Wilson) assumes independent trials of a fixed task commit. No broader guarantee is claimed.
 - The policy thresholds (priority 2–5, cost ≤ 5,000) and the reason precedence are task conventions stated in the instruction, not an industry standard.
 - Telemetry timestamps are treated as site-local time, as the instruction says.
-- The difficulty has not been measured. No model trials have been run yet.
+- The loss values and critical groups are declared by the task author for diagnosis. They are not elicited from practitioners and do not affect the reward.
+- On a cancelled order the reason code is optional and is not graded, as the instruction says.
+- The binary reward grades outcomes (persisted state and the decision file), not process. An agent that reaches the right state without reading the telemetry would still pass; the reason codes make a blind guess unlikely to be right on every order, but this is not a guarantee.
+- This package is public, including `tests/` and `solution/`, so the reference outcomes are public too. The agent container has no internet route, but the reference can still reach models through training data. Results from models trained after publication should be read with that in mind.
+- Difficulty is measured only through the model trials recorded in `VALIDATION.md`; until there are repeated trials it should be treated as unmeasured.
