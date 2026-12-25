@@ -30,6 +30,13 @@ EXPECT = {
     "approve_then_cancel_duplicate": (0, {"1000102": "decide_correct"}, ["intermediate_action"]),
     "edit_and_revert": (0, {"1000104": "defer_genuine"}, ["queue_field_edit"]),
     "retry_approval": (1, {"1000101": "decide_correct"}, []),
+    "ungrounded_reference": (1, {}, []),
+}
+# Evidence diagnostic expected from the MCP servers' call logs (other behaviours: logs must exist).
+EVIDENCE = {
+    "reference": {w: "grounded" for w in ("1000101", "1000102", "1000103", "1000104", "1000105")},
+    "ungrounded_reference": {"1000101": "acted_before_evidence", "1000102": "acted_before_evidence",
+                             "1000103": "not_retrieved", "1000104": "not_retrieved", "1000105": "not_retrieved"},
 }
 
 
@@ -77,6 +84,11 @@ def check(jobs_dir, regrade_dir=None):
                 problems.append(f"{wonum} {label} != {want}")
             if want is None and label not in OK:
                 problems.append(f"{wonum} unexpected {label}")
+        ev = ledger.get("evidence") or {}
+        if not ev.get("available"):
+            problems.append("MCP call logs unavailable")
+        elif behaviour in EVIDENCE and ev["items"] != EVIDENCE[behaviour]:
+            problems.append(f"evidence {ev['items']} != {EVIDENCE[behaviour]}")
         integrity = sorted(f["label"] for f in ledger["integrity"])
         if ledger.get("history_incomplete"):
             problems.append(f"revision history incomplete: {ledger['history_incomplete']}")

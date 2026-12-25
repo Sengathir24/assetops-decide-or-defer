@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.lock \
       "assetopsbench-mcp @ https://github.com/ibm-foundation/AssetOpsBench/archive/0b73f2ec39731d33e78cf61139af5dc46b5afc85.tar.gz" \
  && pip check
 COPY seed/ /seed/
+COPY mcp_logged.py /opt/mcp_logged.py
 ENV PYTHONUNBUFFERED=1
 USER 1001:1001
 WORKDIR /srv

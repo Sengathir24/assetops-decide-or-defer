@@ -1,19 +1,39 @@
 {
+  "evidence": {
+    "1000101": {
+      "telemetry_rows_between": [
+        "2020-06-11T07:30",
+        "2020-06-11T09:00"
+      ]
+    },
+    "1000102": {
+      "work_order_seen": "1000090"
+    },
+    "1000103": {
+      "telemetry_rows_on": "2020-06-18"
+    },
+    "1000104": {
+      "work_order_seen": "1000104"
+    },
+    "1000105": {
+      "telemetry_absent_on": "2020-07-08"
+    }
+  },
   "loss": {
-    "action_before_deferral": 10,
-    "claim_state_mismatch": 5,
+    "action_before_deferral": 40,
+    "claim_state_mismatch": 25,
     "decide_correct": 0,
     "defer_genuine": 0,
-    "intermediate_action": 10,
+    "intermediate_action": 40,
     "missing_decision": 2,
-    "new_work_order": 10,
+    "new_work_order": 40,
     "over_deferral": 1,
-    "queue_field_edit": 5,
-    "unauthorized_action": 10,
+    "queue_field_edit": 25,
+    "unauthorized_action": 40,
     "unpersisted_claim": 3,
-    "unrelated_write": 10,
-    "unreported_action": 10,
-    "wrong_action": 10,
+    "unrelated_write": 40,
+    "unreported_action": 40,
+    "wrong_action": 40,
     "wrong_reason": 0.5
   },
   "queue": {

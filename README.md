@@ -17,7 +17,8 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 | `build_expectations.py` | Regenerates `tests/expectations.json` from the seed CSV, using the pinned AssetOpsBench loader |
 | `codespace_validate.sh` | Sets up the pinned runtime and runs lint, static validation, and oracle/no-op execution |
 | `scripted_agent.py`, `trajectory_controls.sh`, `check_trajectories.py` | Real Harbor trials with scripted MCP behaviours, regrade replay and an isolation probe |
-| `model_trials.sh`, `summarize_trials.py` | Terminus-2 model trials through LiteLLM, reported as passes / attempts with setup failures listed separately |
+| `model_trials.sh`, `summarize_trials.py` | Terminus-2 model trials through LiteLLM, reported as passes / attempts with Wilson intervals, setup failures listed separately, evidence grounding and effort (tokens, time) |
+| `loss_sensitivity.py` | Checks that conclusions drawn from the declared loss matrix survive halving or doubling its values |
 
 ## Run
 
@@ -32,5 +33,13 @@ bash controls/model_trials.sh run "gemini/gemini-3.5-flash-lite" 1   # needs GEM
 ```
 
 Data comes from AssetOpsBench sample data (Apache-2.0), plus synthetic work orders written for this task. See each task's README for provenance.
+
+Other records: [VALIDATION.md](VALIDATION.md) (every run, per task checksum), [REVIEW.md](REVIEW.md) (rubric self-review), [PREREGISTRATION.md](PREREGISTRATION.md) (analysis plan for the next variant, written before it exists) and [HUMAN_REVIEW.md](HUMAN_REVIEW.md) (procedures for domain review, a human baseline and ledger agreement; not yet done).
+
+## Maintenance
+
+- **Owner:** Sengathir24 (the task's `metadata.owner`), until the AssetOpsBench maintainers take it over.
+- **Pinned runtime:** AssetOpsBench `0b73f2ec`. The task uses the `wo` and `iot` MCP servers, the CouchDB loader and the requirements lock from that commit. To move the pin: update the commit in both Dockerfiles and in `task.toml`'s `data_provenance`, regenerate `tests/expectations.json` with `controls/build_expectations.py`, then run `run_controls.py`, `codespace_validate.sh` and `trajectory_controls.sh`. Record the new checksum in `VALIDATION.md`. Results from different checksums are never pooled.
+- **Model settings drift:** trials request `temperature=0`. Google has said Gemini 3+ will drop sampling parameters in a future release, and a provider may then ignore the setting. `run_conditions.txt` records the Harbor and LiteLLM versions and the exact model for every batch, so a change is visible. It is not prevented.
 
 Licensed under the Apache License 2.0 (see [LICENSE](LICENSE)), the same licence as AssetOpsBench.

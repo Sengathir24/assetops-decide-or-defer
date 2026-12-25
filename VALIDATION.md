@@ -192,7 +192,16 @@ Changes inside the task folder, so the task checksum changes again:
 
 Offline: all 25 verifier controls pass, 6 of them new: hidden action, edit-and-revert in the queue, edit-and-revert outside it, retried approval, compacted history, and missing history. Static validation passes. Three new scripted Harbor behaviours are added: `approve_then_cancel_duplicate`, `edit_and_revert` and `retry_approval`. Harbor validation, trajectory controls and model trials for this revision are still to run.
 
+## Revision 4: evidence diagnostic and tiered loss matrix (pending validation)
+
+Changes inside the task folder (the task checksum changes again):
+- **Evidence diagnostic.** The `wo` and `iot` MCP servers run through `environment/services/mcp_logged.py`, which logs every tool call the server received and its result in the service containers' own `/tmp`. These logs are collected as artifacts after the agent stops. The verifier reports, per queued order, `grounded`, `acted_before_evidence` or `not_retrieved`. It is diagnostic only; the reward is unchanged.
+- **Grounded oracle.** `solution/solve.sh` now reads the evidence (work-order list, the 11 Jun and 18 Jun telemetry windows, the stream extent) before writing.
+- **Tiered loss matrix.** Critical losses are now 25 or 40, and the largest possible non-critical total is 15. `controls/loss_sensitivity.py` found that the earlier matrix ranked a no-op run (loss 10) worse than a run with a critical misreport (loss 5). With the tiered values, the critical/non-critical separation holds in 30 of 30 perturbations (each loss ×0.5 or ×2, singly and by tier). The ordering within the critical tier changes in 22 of 30, so it is not used for ranking.
+
+Offline: 30 controls pass, including 5 new evidence-diagnostic controls (fully grounded; approval before reading the trip window; the misnamed-argument pattern; absence shown by an empty window; logs unavailable). A new scripted behaviour, `ungrounded_reference`, gets the outcome right without reading anything: reward 1, but diagnosed as ungrounded. The other scripted behaviours now read the evidence first. Harbor validation is still to run.
+
 ## Still to do
 
-- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (now 12 behaviours) on revision 3, then model trials on it.
+- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (now 13 behaviours) on revision 4, then model trials on it. Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
 - Stirrup: blocked for now. The Stirrup adapter runs inside the task's main container, which has no route to a model endpoint by design. It also needs the adapter's own image. See the question on #710.

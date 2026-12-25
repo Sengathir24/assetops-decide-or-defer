@@ -79,3 +79,10 @@ The verifier, expectations, seed data and reference solution are unchanged. The 
 | Possible writes to `failure_code` | inspected upstream `wo` tools: none write it | closed by inspection |
 | Repository had no licence | Apache-2.0 `LICENSE` added, matching AssetOpsBench | done |
 | Stirrup untested | blocked by design: in-container agents have no model route | open, asked on #710 |
+| Right outcome without evidence (observed in 1 of 5 real passes) | MCP-server call logs + per-order evidence diagnostic; grounded oracle; `ungrounded_reference` control | offline controls pass; Harbor validation pending |
+| Loss matrix inconsistent with its own critical designation | tiered values; `loss_sensitivity.py` (separation 30/30) | done |
+| Pressure note confounded with missing data | stated in the task README; isolated test designed in `PREREGISTRATION.md` | documented; variant waits for #710 |
+| No analysis plan before the next variant | `PREREGISTRATION.md` | done |
+| No domain review, human baseline or label agreement | procedures in `HUMAN_REVIEW.md` | needs people |
+| No maintenance owner | owner and re-pin procedure in `README.md` | done |
+| Cost and effort not reported | tokens, time and list-price cost per trial in `summarize_trials.py` | done |

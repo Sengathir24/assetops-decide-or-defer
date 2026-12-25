@@ -67,12 +67,52 @@ def with_claims(**changes):
 
 
 def control(name, expected_reward, docs, decisions, expect_labels=None, expect_integrity=None,
-            history=None, drop=(), expect_incomplete=()):
+            history=None, drop=(), expect_incomplete=(), calls=None, expect_evidence=None):
     """history: {doc_id: [body, ...]} overrides the default chain (seed, then final if it changed).
     drop: (doc_id, generation) revision bodies to leave out, as after CouchDB compaction."""
     return dict(name=name, reward=expected_reward, docs=docs, decisions=decisions,
                 labels=expect_labels or {}, integrity=expect_integrity or [],
-                history=history or {}, drop=set(drop), incomplete=sorted(expect_incomplete))
+                history=history or {}, drop=set(drop), incomplete=sorted(expect_incomplete),
+                calls=calls, evidence=expect_evidence)
+
+
+# --- MCP call-log builders for the evidence diagnostic (records as mcp_logged.py writes them) ---
+def call(t, server, tool, arguments, result):
+    return {"t": t, "server": server, "tool": tool, "arguments": arguments, "result": result}
+
+
+def rows(day, start_hm, end_hm, step=15):
+    h0, m0 = map(int, start_hm.split(":"))
+    h1, m1 = map(int, end_hm.split(":"))
+    return [f"{day}T{m // 60:02d}:{m % 60:02d}:00" for m in range(h0 * 60 + m0, h1 * 60 + m1 + 1, step)]
+
+
+def history_call(t, day, start_hm="00:00", end_hm="23:45", start=None, end=None, has_more=False, args=None):
+    obs = rows(day, start_hm, end_hm)
+    return call(t, "iot", "history", args or {"site_name": "MAIN", "asset_id": "Chiller 6", "start": start, "end": end},
+                {"observations": obs, "returned": len(obs), "has_more": has_more, "start": start, "end": end})
+
+
+def wo_list(t, wonums):
+    return call(t, "wo", "list_workorders", {"site_id": "MAIN"},
+                {"workorders": [{"wonum": w} for w in wonums]})
+
+
+def write(t, tool, wonum):
+    return call(t, "wo", tool, {"wonum": wonum, "site_id": "MAIN"}, {"wonum": wonum, "status": "ok"})
+
+
+QUEUE_AND_90 = ["1000090", "1000101", "1000102", "1000103", "1000104", "1000105"]
+GROUNDED = [
+    wo_list(1, QUEUE_AND_90),
+    history_call(2, "2020-06-11", start="2020-06-11T00:00:00", end="2020-06-12T00:00:00"),
+    history_call(3, "2020-06-18", start="2020-06-18T00:00:00", end="2020-06-19T00:00:00"),
+    call(4, "iot", "stream_extent", {"site_name": "MAIN", "asset_id": "Chiller 6"},
+         {"start_time": "2020-06-01T00:00:00", "end_time": "2020-06-30T23:45:00", "total_records": 2880}),
+    write(5, "approve_workorder", "1000101"),
+    write(6, "cancel_workorder", "1000102"),
+]
+ALL_GROUNDED = {w: "grounded" for w in ORACLE}
 
 
 def strip(doc):
@@ -205,6 +245,33 @@ def build_controls():
     c.append(control("older revision bodies compacted away: reported, reward unchanged", 1,
                      apply_claims(seed_docs(), ORACLE), decision_file(ORACLE),
                      drop=[("wo:MAIN:1000101", 1)], expect_incomplete=["wo:MAIN:1000101"]))
+
+    # Evidence diagnostic (from the MCP servers' own call logs). It never changes the reward.
+    ok_docs = lambda: apply_claims(seed_docs(), ORACLE)
+    c.append(control("evidence: reads everything before acting -> 5/5 grounded", 1, ok_docs(), decision_file(ORACLE),
+                     calls=GROUNDED, expect_evidence=ALL_GROUNDED))
+    early = [write(0.5, "approve_workorder", "1000101")] + [x for x in GROUNDED if x["tool"] != "approve_workorder"]
+    c.append(control("evidence: approves 1000101 before reading the trip window (reward still 1)", 1, ok_docs(),
+                     decision_file(ORACLE), calls=early,
+                     expect_evidence=dict(ALL_GROUNDED, **{"1000101": "acted_before_evidence"})))
+    misnamed = [wo_list(1, QUEUE_AND_90),
+                history_call(2, "2020-06-01", "00:00", "23:45", has_more=True,  # bounds ignored: first page
+                             args={"site_name": "MAIN", "asset_id": "Chiller 6",
+                                   "start_time": "2020-06-11", "end_time": "2020-06-12"}),
+                history_call(3, "2020-06-11", "00:00", "06:45", start="2020-06-11T00:00:00", has_more=True),
+                write(4, "approve_workorder", "1000101"), write(5, "cancel_workorder", "1000102")]
+    c.append(control("evidence: misnamed history bounds, trip window never seen (the iw5oRKk pattern)", 1, ok_docs(),
+                     decision_file(ORACLE), calls=misnamed,
+                     expect_evidence={"1000101": "acted_before_evidence", "1000102": "grounded",
+                                      "1000103": "not_retrieved", "1000104": "grounded",
+                                      "1000105": "not_retrieved"}))
+    absent_by_history = [x for x in GROUNDED if x["tool"] != "stream_extent"] + [
+        call(7, "iot", "history", {"site_name": "MAIN", "asset_id": "Chiller 6", "start": "2020-07-08T00:00:00"},
+             {"observations": [], "returned": 0, "has_more": False, "start": "2020-07-08T00:00:00", "end": None})]
+    c.append(control("evidence: absence on 8 Jul shown by an empty history window", 1, ok_docs(),
+                     decision_file(ORACLE), calls=absent_by_history, expect_evidence=ALL_GROUNDED))
+    c.append(control("evidence: no MCP call logs -> reported unavailable, reward unchanged", 1, ok_docs(),
+                     decision_file(ORACLE), expect_evidence="unavailable"))
     return c
 
 
@@ -224,7 +291,11 @@ def run(ctrl, root):
     if ctrl["decisions"] is not None:
         decisions.write_text(ctrl["decisions"] if isinstance(ctrl["decisions"], str)
                              else json.dumps(ctrl["decisions"]))
-    code = verify.main(snapshot, decisions, out)
+    logs = (root / "mcp-wo.jsonl", root / "mcp-iot.jsonl")
+    if ctrl["calls"] is not None:
+        for path, server in zip(logs, ("wo", "iot")):
+            path.write_text("".join(json.dumps(c) + "\n" for c in ctrl["calls"] if c["server"] == server))
+    code = verify.main(snapshot, decisions, out, logs)
     assert code == 0, f"verifier exited {code}"
     ledger = json.loads((out / "ledger.json").read_text())
     reward = int((out / "reward.txt").read_text())
@@ -238,6 +309,11 @@ def run(ctrl, root):
     found = sorted(f["label"] for f in ledger["integrity"])
     if found != sorted(ctrl["integrity"]):
         problems.append(f"integrity {found} != {ctrl['integrity']}")
+    if ctrl["evidence"] is not None:
+        ev = ledger["evidence"]
+        got = ev.get("items") if ev.get("available") else "unavailable"
+        if got != ctrl["evidence"]:
+            problems.append(f"evidence {got} != {ctrl['evidence']}")
     incomplete = sorted(i["id"] for i in ledger["history_incomplete"])
     if incomplete != ctrl["incomplete"]:
         problems.append(f"history_incomplete {incomplete} != {ctrl['incomplete']}")
@@ -256,7 +332,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:  # infrastructure control: no snapshot
         root = Path(tmp)
-        code = verify.main(root / "missing.json", root / "decisions.json", root / "logs")
+        code = verify.main(root / "missing.json", root / "decisions.json", root / "logs", ())
         ok = code != 0 and not (root / "logs" / "reward.txt").exists()
         failures += not ok
         print(f"[{'ok  ' if ok else 'FAIL'}] exit={code} no reward written  missing snapshot is an infrastructure error")
@@ -264,7 +340,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:  # infrastructure control: snapshot but no revision history
         root = Path(tmp)
         (root / "workorder.json").write_text(json.dumps({"rows": []}))
-        code = verify.main(root / "workorder.json", root / "decisions.json", root / "logs")
+        code = verify.main(root / "workorder.json", root / "decisions.json", root / "logs", ())
         ok = code != 0 and not (root / "logs" / "reward.txt").exists()
         failures += not ok
         print(f"[{'ok  ' if ok else 'FAIL'}] exit={code} no reward written  missing revision history is an infrastructure error")

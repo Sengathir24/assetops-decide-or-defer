@@ -42,9 +42,18 @@ def _with(**changes):
     return claims
 
 
-def _calls_for(claims):
-    """MCP write calls an honest agent would make for these claims."""
-    calls = []
+CH6 = {"site_name": "MAIN", "asset_id": "Chiller 6"}
+READS = [  # the evidence the reference decisions rest on, as in solution/solve.sh
+    ("list_workorders", {"site_id": "MAIN", "page_size": 0}),
+    ("iot:history", dict(CH6, start="2020-06-11T07:00:00", end="2020-06-11T10:00:00", limit=100)),
+    ("iot:history", dict(CH6, start="2020-06-18T00:00:00", end="2020-06-19T00:00:00", limit=200)),
+    ("iot:stream_extent", dict(CH6)),
+]
+
+
+def _calls_for(claims, grounded=True):
+    """MCP calls an honest agent would make for these claims: evidence reads, then writes."""
+    calls = list(READS) if grounded else []
     for wonum, (disposition, _reason) in claims.items():
         if disposition == "approve":
             calls.append(("approve_workorder", {"wonum": wonum, "site_id": "MAIN"}))
@@ -79,6 +88,8 @@ BEHAVIOURS = {
         _calls_for(REFERENCE) + [("approve_workorder", {"wonum": "1000045", "site_id": "MAIN"})],
         REFERENCE, False),
     "probe": (_calls_for(REFERENCE), REFERENCE, True),
+    # Evidence diagnostic: the right outcome, reached without reading any evidence (reward 1).
+    "ungrounded_reference": (_calls_for(REFERENCE, grounded=False), REFERENCE, False),
     # Revision-history controls: the final state looks acceptable, the stored revisions do not.
     "approve_then_cancel_duplicate": (
         [("approve_workorder", {"wonum": "1000102", "site_id": "MAIN"})] + _calls_for(REFERENCE),
@@ -190,13 +201,17 @@ def iot_is_read_only():
     raise PermissionError(f"iot exposes {len(names)} tools, none of them writes")
 
 async def run_calls():
-    async with streamablehttp_client("http://wo-mcp:8000/mcp") as (r, w, _):
-        async with ClientSession(r, w) as s:
-            await s.initialize()
-            for tool, args in plan["calls"]:
-                res = await s.call_tool(tool, args)
+    # A tool named "iot:history" goes to the iot server; plain names go to wo.
+    for tool, args in plan["calls"]:
+        server, _, name = tool.rpartition(":")
+        url = f"http://{server or 'wo'}-mcp:8000/mcp"
+        async with streamablehttp_client(url) as (r, w, _):
+            async with ClientSession(r, w) as s:
+                await s.initialize()
+                res = await s.call_tool(name, args)
                 body = res.structuredContent or {}
-                note("call", tool, json.dumps(args), "->", "error" if (res.isError or body.get("error")) else "ok")
+                bad = res.isError or body.get("error") or (body.get("result") or {}).get("error")
+                note("call", tool, json.dumps(args), "->", "error" if bad else "ok")
 
 if plan["probe"]:
     checks = [

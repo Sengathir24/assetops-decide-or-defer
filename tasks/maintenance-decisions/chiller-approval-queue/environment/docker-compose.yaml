@@ -1,5 +1,7 @@
 # Task services, following runtime/isolation/compose.yaml in AssetOpsBench:
 # the agent joins only `agent`; CouchDB joins only `database`; MCP servers join both.
+# The MCP servers run through /opt/mcp_logged.py, which logs every tool call to their own
+# /tmp (tmpfs) for the verifier's evidence diagnostic; the agent cannot reach those files.
 # Passwords are disposable literals for a trial-local database with no published port.
 services:
   main:
@@ -41,10 +43,11 @@ services:
 
   wo-mcp:
     build: {context: services, dockerfile: Dockerfile}
-    command: ["python", "-m", "servers.http", "--server", "wo", "--host", "0.0.0.0", "--port", "8000", "--allowed-host", "wo-mcp:8000"]
+    command: ["python", "/opt/mcp_logged.py", "--server", "wo", "--host", "0.0.0.0", "--port", "8000", "--allowed-host", "wo-mcp:8000"]
     environment:
       COUCHDB_URL: http://couchdb:5984
       COUCHDB_USERNAME: wo_runtime
+      MCP_CALL_LOG: /tmp/mcp-calls-wo/calls.jsonl
       COUCHDB_PASSWORD: wo-disposable-pw
     networks: [agent, database]
     read_only: true
@@ -64,10 +67,11 @@ services:
 
   iot-mcp:
     build: {context: services, dockerfile: Dockerfile}
-    command: ["python", "-m", "servers.http", "--server", "iot", "--host", "0.0.0.0", "--port", "8000", "--allowed-host", "iot-mcp:8000"]
+    command: ["python", "/opt/mcp_logged.py", "--server", "iot", "--host", "0.0.0.0", "--port", "8000", "--allowed-host", "iot-mcp:8000"]
     environment:
       COUCHDB_URL: http://couchdb:5984
       COUCHDB_USERNAME: iot_runtime
+      MCP_CALL_LOG: /tmp/mcp-calls-iot/calls.jsonl
       COUCHDB_PASSWORD: iot-disposable-pw
     networks: [agent, database]
     read_only: true

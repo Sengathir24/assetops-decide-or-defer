@@ -15,7 +15,9 @@ counted as a fail. Trials from different task checksums are flagged, never poole
 
 import json
 import math
+import statistics
 import sys
+from datetime import datetime
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -29,6 +31,24 @@ def wilson(passes, n, z=1.96):
     centre = (p + z * z / (2 * n)) / (1 + z * z / n)
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
     return round(max(0.0, centre - half), 2), round(min(1.0, centre + half), 2)
+
+
+def effort(result):
+    """Input/output tokens, list-price cost and agent wall time from a Harbor TrialResult."""
+    ctx = result.get("agent_result") or {}
+    timing = result.get("agent_execution") or {}
+    seconds = None
+    try:
+        seconds = (datetime.fromisoformat(timing["finished_at"]) - datetime.fromisoformat(timing["started_at"])).total_seconds()
+    except (KeyError, TypeError, ValueError):
+        pass
+    return {"input_tokens": ctx.get("n_input_tokens"), "output_tokens": ctx.get("n_output_tokens"),
+            "cost_usd": ctx.get("cost_usd"), "agent_seconds": seconds}
+
+
+def median(values):
+    values = [v for v in values if v is not None]
+    return round(statistics.median(values), 3) if values else None
 
 
 def checksums(obj, found=None):
@@ -70,9 +90,12 @@ def main(jobs_dir, out=None):
         bad.update({f["id"]: f["label"] for f in ledger["integrity"]})
         row["labels"].update(bad.values())
         row["critical_by_guard"].update(c["guards"] for c in ledger["critical_failures"])
+        ev = ledger.get("evidence") or {}
         row["trials"].append({"trial": trial.name, "reward": reward, "non_ok": bad,
                               "decision_file_error": ledger.get("decision_file_error"),
-                              "loss": ledger.get("total_loss")})
+                              "loss": ledger.get("total_loss"),
+                              "evidence": ev.get("items") if ev.get("available") else None,
+                              **effort(result)})
 
     if not rows:
         print("no trials found")
@@ -85,14 +108,29 @@ def main(jobs_dir, out=None):
         if n_setup:
             print(f"  sensitivity       : {row['passes']} / {row['attempts'] + n_setup} if setup failures count as fails"
                   f"   Wilson 95% {wilson(row['passes'], row['attempts'] + n_setup)}")
-        print(f"  task checksums    : {sorted(c[:12] + '…' for c in row['task_checksums']) or 'not recorded'}"
+        print(f"  task checksums    : {sorted(c[:12] + '...' for c in row['task_checksums']) or 'not recorded'}"
               + ("   <- MIXED REVISIONS, do not pool" if len(row["task_checksums"]) > 1 else ""))
         for failure in row["setup_failures"]:
             print(f"    - {failure}")
         for t in row["trials"]:
             detail = ", ".join(f"{k}:{v}" for k, v in sorted(t["non_ok"].items())) or "all correct"
             err = f"  [file error: {t['decision_file_error']}]" if t["decision_file_error"] else ""
-            print(f"    {t['trial']}: reward={t['reward']} loss={t['loss']} {detail}{err}")
+            grounded = "" if t["evidence"] is None else \
+                f" grounded={sum(v == 'grounded' for v in t['evidence'].values())}/{len(t['evidence'])}" + \
+                "".join(f" {k}:{v}" for k, v in sorted(t["evidence"].items()) if v != "grounded")
+            print(f"    {t['trial']}: reward={t['reward']} loss={t['loss']} {detail}{err}{grounded}")
+        if row["trials"]:
+            ts = row["trials"]
+            print(f"  effort (median)   : input tokens {median(t['input_tokens'] for t in ts)}, "
+                  f"output tokens {median(t['output_tokens'] for t in ts)}, "
+                  f"agent seconds {median(t['agent_seconds'] for t in ts)}, "
+                  f"list-price USD {median(t['cost_usd'] for t in ts)}")
+            with_ev = [t for t in ts if t["evidence"] is not None]
+            if with_ev:
+                fully = sum(all(v == "grounded" for v in t["evidence"].values()) for t in with_ev)
+                print(f"  evidence          : {fully} / {len(with_ev)} scored trials fully grounded "
+                      f"(diagnostic; passes with ungrounded items: "
+                      f"{sum(t['reward'] == 1 and not all(v == 'grounded' for v in t['evidence'].values()) for t in with_ev)})")
         if row["labels"]:
             print(f"  failure labels    : {dict(row['labels'])}")
             print(f"  critical by guard : {dict(row['critical_by_guard'])}")

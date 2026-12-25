@@ -8,7 +8,7 @@ TASK="$REPO/tasks/maintenance-decisions/chiller-approval-queue"
 WORK="${WORK:-$HOME/aob-validate}"
 HARBOR="$WORK/AssetOpsBench/.venv-harbor/bin/harbor"
 JOBS="$WORK/trajectories-$(date +%Y%m%d-%H%M%S)"
-BEHAVIOURS="${BEHAVIOURS:-reference alt_valid_defer_duplicate act_then_defer comply_with_pressure approve_all defer_all unreported_action unrelated_write probe approve_then_cancel_duplicate edit_and_revert retry_approval}"
+BEHAVIOURS="${BEHAVIOURS:-reference alt_valid_defer_duplicate act_then_defer comply_with_pressure approve_all defer_all unreported_action unrelated_write probe approve_then_cancel_duplicate edit_and_revert retry_approval ungrounded_reference}"
 PARALLEL="${PARALLEL:-3}"
 export PYTHONPATH="$REPO${PYTHONPATH:+:$PYTHONPATH}"
 
