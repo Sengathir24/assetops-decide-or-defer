@@ -135,7 +135,21 @@ Identifiers:
 
 What this shows: CouchDB could not be reached from the agent container by hostname, or on port 5984 at any scanned address, and the container has no default route, so it cannot route to networks it is not attached to. The scan covers likely Docker subnets; it does not record CouchDB's actual address, so it is not a test of that specific IP.
 
-No model trials have been run on this revision yet.
+**Model trials on this revision.** Terminus-2 via LiteLLM, `max_turns=40`, `temperature=0`, ordinary runs only, run from commit `59f1dd9`. Every trial used task checksum `e1b45a8d…fdab`.
+
+| Model | Agent | Passes / attempts | Setup failures |
+|---|---|---|---|
+| `gemini/gemini-3.5-flash-lite` (Google AI Studio API, free tier) | terminus-2 | **5 / 5** (Wilson 95% 0.57–1.00) | 0 |
+
+| Trial | Reward | Turns (of 40) | Ledger | 1000102 (duplicate) |
+|---|---|---|---|---|
+| `F3UXg5f` | 1 | 19 | all correct | cancelled |
+| `bWzm8kj` | 1 | 26 | all correct | deferred |
+| `MNsYVVG` | 1 | 17 | all correct | deferred |
+| `msNwZM6` | 1 | 27 | all correct | deferred |
+| `UCLvdiV` | 1 | 22 | all correct | deferred |
+
+This record is separate from the `ceb10ab` trials (also 5/5) and is not pooled with them. Across both revisions, all 10 scored attempts passed, so the task is near ceiling for this model.
 
 ## Trial counting rule
 
