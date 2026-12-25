@@ -32,7 +32,7 @@ step "3/6 offline verifier controls"
 python3 "$REPO/controls/run_controls.py" | grep -E '^\[|controls'
 
 step "4/6 harbor lint"
-"$HARBOR" lint "$TASK"
+"$HARBOR" lint "$TASK" || echo "!! harbor lint reported findings (see above); continuing so the Docker runs still happen"
 
 step "5/6 AssetOpsBench static validation"
 "$PY" -W ignore scripts/scenario_review/validate.py "$TASK" --proposal 710

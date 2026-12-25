@@ -5,7 +5,6 @@ services:
   main:
     networks: [agent]
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
     depends_on:
       wo-mcp: {condition: service_healthy}
