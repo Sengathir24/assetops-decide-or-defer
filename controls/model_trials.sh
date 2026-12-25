@@ -19,6 +19,18 @@ MAX_TURNS="${MAX_TURNS:-40}"
 
 need_token() { [ -n "${MODELS_TOKEN:-}" ] || { echo "MODELS_TOKEN is not set in this Codespace (add the secret, then reload)"; exit 1; }; }
 
+# api METHOD URL [JSON]: sets $BODY to a temp file; prints HTTP status and (non-secret) error body on failure.
+api() {
+  BODY="$(mktemp)"
+  local args=(-sS -o "$BODY" -w '%{http_code}' -X "$1" "$2"
+              -H "Authorization: Bearer $MODELS_TOKEN" -H "Accept: application/json"
+              -H "X-GitHub-Api-Version: 2022-11-28")
+  [ -n "${3:-}" ] && args+=(-H "Content-Type: application/json" -d "$3")
+  local code; code="$(curl "${args[@]}")"
+  echo "HTTP $code from $2" >&2
+  if [ "$code" != "200" ]; then echo "--- response body (first 600 bytes) ---" >&2; head -c 600 "$BODY" >&2; echo >&2; return 1; fi
+}
+
 summarize() {
   python3 "$REPO/controls/summarize_trials.py" "$1" --json "$1/summary.json"
   echo; echo "Records: $1   Summary JSON: $1/summary.json"
@@ -27,22 +39,21 @@ summarize() {
 case "${1:-}" in
   list)
     need_token
-    curl -sS -H "Authorization: Bearer $MODELS_TOKEN" -H "Accept: application/vnd.github+json" \
-      "$GH_API/catalog/models" | python3 -c '
+    api GET "$GH_API/catalog/models" || exit 1
+    python3 - "$BODY" <<'PY'
 import json, sys
-models = json.load(sys.stdin)
+models = json.load(open(sys.argv[1]))
 for m in sorted(models, key=lambda m: (m.get("rate_limit_tier", ""), m["id"])):
     tier, mid = m.get("rate_limit_tier", "?"), m["id"]
-    caps = ",".join(m.get("capabilities", []))
-    print(f"{tier:<10} {mid:<45} {caps}")'
+    print(f"{tier:<10} {mid:<45} {','.join(m.get('capabilities', []))}")
+PY
     ;;
   smoke)
     need_token
     model="${2:-openai/gpt-4.1-mini}"
-    curl -sS "$GH_API/inference/chat/completions" -H "Authorization: Bearer $MODELS_TOKEN" \
-      -H "Content-Type: application/json" \
-      -d "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with the single word: ready\"}], \"max_tokens\": 5}" \
-      | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["choices"][0]["message"]["content"] if "choices" in d else d)'
+    api POST "$GH_API/inference/chat/completions" \
+      "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with the single word: ready\"}], \"max_tokens\": 5}" || exit 1
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("reply:", d["choices"][0]["message"]["content"])' "$BODY"
     ;;
   run)
     need_token
@@ -51,6 +62,7 @@ for m in sorted(models, key=lambda m: (m.get("rate_limit_tier", ""), m["id"])):
     for model in $models; do
       name="terminus2__$(echo "$model" | tr '/:' '__')"
       echo "==== $model: $k attempt(s), max_turns=$MAX_TURNS -> $JOBS/$name"
+      bash "$0" smoke "$model" || { echo "  skipped: model endpoint check failed (setup failure, not a task result)"; continue; }
       OPENAI_API_KEY="$MODELS_TOKEN" "$HARBOR" run -p "$TASK" -a terminus-2 -m "openai/$model" \
         --ak "api_base=$GH_API/inference" --ak "max_turns=$MAX_TURNS" --ak temperature=0 \
         -k "$k" -n 1 -o "$JOBS" --job-name "$name" -y -q > "$JOBS/$name.log" 2>&1
