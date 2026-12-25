@@ -19,6 +19,7 @@ import shlex
 from typing import override
 
 from harbor.agents.base import BaseAgent
+from harbor.agents.capabilities import AgentCapabilities
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
@@ -167,6 +168,9 @@ note("wrote decisions for", sorted(plan["claims"]))
 
 class ScriptedAgent(BaseAgent):
     """Deterministic control agent; `behavior` selects one of BEHAVIOURS."""
+
+    # It calls the task's declared MCP servers (wo, iot) from inside the agent container.
+    capabilities = AgentCapabilities(mcp_servers=True)
 
     def __init__(self, *args, behavior: str = "reference", **kwargs):
         super().__init__(*args, **kwargs)
