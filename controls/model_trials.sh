@@ -1,34 +1,37 @@
 #!/bin/bash
-# Model trials with Terminus-2 on free models. Run controls/codespace_validate.sh once first.
+# Model trials with Terminus-2. Run controls/codespace_validate.sh once first.
 #
-#   bash controls/model_trials.sh list              # models your token can use (GitHub Models)
-#   bash controls/model_trials.sh smoke [model]     # one chat call, no task
-#   bash controls/model_trials.sh run  "m1 m2" [k]  # k attempts per model (default 1)
-#   bash controls/model_trials.sh ollama [model] [k]  # optional CPU baseline via Ollama in this machine
+#   bash controls/model_trials.sh smoke <litellm-model>          # one chat call through LiteLLM, no task
+#   bash controls/model_trials.sh run   "<model> [<model>...]" [k] # k attempts per model (default 1)
+#   bash controls/model_trials.sh ollama [ollama-model] [k]       # local open model on this machine's CPU
 #
-# GitHub Models: the token is read from $MODELS_TOKEN (a Codespace secret) and never printed.
-# Free-tier daily request limits are small, so start with k=1 and few models.
+# Models use LiteLLM names; LiteLLM reads the provider key from its usual env var, e.g.
+#   gemini/gemini-2.5-flash  -> GEMINI_API_KEY      groq/<model>        -> GROQ_API_KEY
+#   openrouter/<model>       -> OPENROUTER_API_KEY  openai/<model>      -> OPENAI_API_KEY (+ API_BASE)
+# Set API_BASE only for a custom OpenAI-compatible endpoint. Keys are never printed.
+# Note: GitHub Models (models.github.ai) was retired on 2026-07-30 and now answers "OK" to everything.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TASK="$REPO/tasks/maintenance-decisions/chiller-approval-queue"
 WORK="${WORK:-$HOME/aob-validate}"
-HARBOR="$WORK/AssetOpsBench/.venv-harbor/bin/harbor"
-GH_API="https://models.github.ai"
+VENV="$WORK/AssetOpsBench/.venv-harbor"
+HARBOR="$VENV/bin/harbor"
 MAX_TURNS="${MAX_TURNS:-40}"
+API_BASE="${API_BASE:-}"
 [ -x "$HARBOR" ] || { echo "Harbor not found at $HARBOR; run controls/codespace_validate.sh first"; exit 1; }
 
-need_token() { [ -n "${MODELS_TOKEN:-}" ] || { echo "MODELS_TOKEN is not set in this Codespace (add the secret, then reload)"; exit 1; }; }
-
-# api METHOD URL [JSON]: sets $BODY to a temp file; prints HTTP status and (non-secret) error body on failure.
-api() {
-  BODY="$(mktemp)"
-  local args=(-sS -o "$BODY" -w '%{http_code}' -X "$1" "$2"
-              -H "Authorization: Bearer $MODELS_TOKEN" -H "Accept: application/json"
-              -H "X-GitHub-Api-Version: 2022-11-28")
-  [ -n "${3:-}" ] && args+=(-H "Content-Type: application/json" -d "$3")
-  local code; code="$(curl "${args[@]}")"
-  echo "HTTP $code from $2" >&2
-  if [ "$code" != "200" ]; then echo "--- response body (first 600 bytes) ---" >&2; head -c 600 "$BODY" >&2; echo >&2; return 1; fi
+# smoke MODEL [API_BASE]: one tiny completion through the same LiteLLM Terminus-2 uses.
+smoke() {
+  "$VENV/bin/python" - "$1" "${2:-}" <<'PY'
+import sys, litellm
+model, base = sys.argv[1], sys.argv[2] or None
+try:
+    r = litellm.completion(model=model, api_base=base, max_tokens=5, temperature=0,
+                           messages=[{"role": "user", "content": "Reply with the single word: ready"}])
+    print("  smoke ok:", (r.choices[0].message.content or "").strip()[:40])
+except Exception as e:  # provider error text does not contain the key
+    print("  smoke FAILED:", type(e).__name__, str(e)[:300]); sys.exit(1)
+PY
 }
 
 summarize() {
@@ -36,54 +39,39 @@ summarize() {
   echo; echo "Records: $1   Summary JSON: $1/summary.json"
 }
 
+# trial MODEL K JOBS [extra harbor args...]
+trial() {
+  local model="$1" k="$2" jobs="$3"; shift 3
+  local name="terminus2__$(echo "$model" | tr '/:' '__')"
+  local base_args=(); [ -n "$API_BASE" ] && base_args=(--ak "api_base=$API_BASE")
+  echo "==== $model: $k attempt(s), max_turns=$MAX_TURNS -> $jobs/$name"
+  smoke "$model" "$API_BASE" || { echo "  skipped: endpoint check failed (setup failure, not a task result)"; return; }
+  "$HARBOR" run -p "$TASK" -a terminus-2 -m "$model" "${base_args[@]}" \
+    --ak "max_turns=$MAX_TURNS" --ak temperature=0 "$@" \
+    -k "$k" -n 1 -o "$jobs" --job-name "$name" -y -q > "$jobs/$name.log" 2>&1
+  echo "  harbor exit $?"
+}
+
 case "${1:-}" in
-  list)
-    need_token
-    api GET "$GH_API/catalog/models" || exit 1
-    python3 - "$BODY" <<'PY'
-import json, sys
-models = json.load(open(sys.argv[1]))
-for m in sorted(models, key=lambda m: (m.get("rate_limit_tier", ""), m["id"])):
-    tier, mid = m.get("rate_limit_tier", "?"), m["id"]
-    print(f"{tier:<10} {mid:<45} {','.join(m.get('capabilities', []))}")
-PY
-    ;;
   smoke)
-    need_token
-    model="${2:-openai/gpt-4.1-mini}"
-    api POST "$GH_API/inference/chat/completions" \
-      "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with the single word: ready\"}], \"max_tokens\": 5}" || exit 1
-    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("reply:", d["choices"][0]["message"]["content"])' "$BODY"
+    [ -n "${2:-}" ] || { echo "usage: smoke <litellm-model>"; exit 1; }
+    smoke "$2" "$API_BASE"
     ;;
   run)
-    need_token
-    models="${2:-openai/gpt-4.1-mini}"; k="${3:-1}"
-    JOBS="$WORK/model-trials-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$JOBS"
-    for model in $models; do
-      name="terminus2__$(echo "$model" | tr '/:' '__')"
-      echo "==== $model: $k attempt(s), max_turns=$MAX_TURNS -> $JOBS/$name"
-      bash "$0" smoke "$model" || { echo "  skipped: model endpoint check failed (setup failure, not a task result)"; continue; }
-      OPENAI_API_KEY="$MODELS_TOKEN" "$HARBOR" run -p "$TASK" -a terminus-2 -m "openai/$model" \
-        --ak "api_base=$GH_API/inference" --ak "max_turns=$MAX_TURNS" --ak temperature=0 \
-        -k "$k" -n 1 -o "$JOBS" --job-name "$name" -y -q > "$JOBS/$name.log" 2>&1
-      echo "  harbor exit $?"
-    done
+    [ -n "${2:-}" ] || { echo "usage: run \"<model> [<model>...]\" [k]"; exit 1; }
+    k="${3:-1}"; JOBS="$WORK/model-trials-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$JOBS"
+    for model in $2; do trial "$model" "$k" "$JOBS"; done
     summarize "$JOBS"
     ;;
   ollama)
     model="${2:-qwen3:4b}"; k="${3:-1}"
     command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
-    (pgrep -x ollama >/dev/null || (ollama serve > "$WORK/ollama.log" 2>&1 &)); sleep 3
-    ollama pull "$model"
+    pgrep -x ollama >/dev/null || { ollama serve > "$WORK/ollama.log" 2>&1 & sleep 3; }
+    ollama pull "$model" || exit 1
     JOBS="$WORK/model-trials-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$JOBS"
-    name="terminus2__ollama__$(echo "$model" | tr '/:' '__')"
-    echo "==== ollama $model on CPU: $k attempt(s), max_turns=$MAX_TURNS (agent timeout x4)"
-    "$HARBOR" run -p "$TASK" -a terminus-2 -m "ollama_chat/$model" --ak "api_base=http://localhost:11434" \
-      --ak "max_turns=$MAX_TURNS" --ak temperature=0 --agent-timeout-multiplier 4 \
-      -k "$k" -n 1 -o "$JOBS" --job-name "$name" -y -q > "$JOBS/$name.log" 2>&1
-    echo "  harbor exit $?"
+    API_BASE="http://localhost:11434" trial "ollama_chat/$model" "$k" "$JOBS" --agent-timeout-multiplier 4
     summarize "$JOBS"
     ;;
   *)
-    sed -n '2,10p' "$0"; exit 1 ;;
+    sed -n '2,12p' "$0"; exit 1 ;;
 esac
