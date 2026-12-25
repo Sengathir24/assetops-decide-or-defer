@@ -4,7 +4,7 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 
 | Task | Path | Status |
 |---|---|---|
-| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | oracle 3/3 reward 1, no-op 0 (see [VALIDATION.md](VALIDATION.md)); no model trials yet |
+| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | oracle 3/3 reward 1, no-op 0, 9 trajectory controls with regrade and isolation probe pass (see [VALIDATION.md](VALIDATION.md)); no model trials yet |
 
 `controls/` holds reviewer tooling. Nothing in it is copied into an agent image.
 
