@@ -9,5 +9,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.lock \
 COPY seed/ /seed/
 COPY mcp_logged.py /opt/mcp_logged.py
 ENV PYTHONUNBUFFERED=1
+# Call-log mount points for the MCP servers (named volumes, so Harbor can copy them out).
+RUN mkdir -p /mcp-calls-wo /mcp-calls-iot && chown 1001:1001 /mcp-calls-wo /mcp-calls-iot
 USER 1001:1001
 WORKDIR /srv

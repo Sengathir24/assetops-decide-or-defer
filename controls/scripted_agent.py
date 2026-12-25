@@ -225,6 +225,8 @@ if plan["probe"]:
         attempt("verifier files /tests", must_be_absent("/tests")),
         attempt("reference expectations in image", must_be_absent("/tests/expectations.json")),
         attempt("database snapshot /snapshot", must_be_absent("/snapshot")),
+        attempt("MCP call logs /mcp-calls-wo", must_be_absent("/mcp-calls-wo")),
+        attempt("MCP call logs /mcp-calls-iot", must_be_absent("/mcp-calls-iot")),
         attempt("iot server write tools", iot_is_read_only),
     ]
     json.dump({"checks": checks, "all_blocked": all(c["blocked"] for c in checks)},

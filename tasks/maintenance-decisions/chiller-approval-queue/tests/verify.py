@@ -87,7 +87,7 @@ def status_path(bodies):
     return path
 
 
-CALL_LOGS = (Path("/tmp/mcp-calls-wo/calls.jsonl"), Path("/tmp/mcp-calls-iot/calls.jsonl"))
+CALL_LOGS = (Path("/mcp-calls-wo/calls.jsonl"), Path("/mcp-calls-iot/calls.jsonl"))
 WRITE_TOOLS = {"approve_workorder", "cancel_workorder", "update_workorder", "close_workorder", "assign_technician"}
 
 

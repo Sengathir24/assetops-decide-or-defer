@@ -212,7 +212,7 @@ oracle `result_sha256`: `6daa6381…47a5`, `9fad10f3…28a1`, `e5813f88…f734`;
 
 What revision 3 does not cover: the history check sees writes, not reads. An agent that approves without retrieving the evidence (`iw5oRKk`) still passes revision 3 without a flag. Revision 4's evidence diagnostic addresses this. No model trials were run on revision 3.
 
-## Revision 4: evidence diagnostic and tiered loss matrix (pending validation)
+## Revision 4: evidence diagnostic and tiered loss matrix
 
 Changes inside the task folder (the task checksum changes again):
 - **Evidence diagnostic.** The `wo` and `iot` MCP servers run through `environment/services/mcp_logged.py`, which logs every tool call the server received and its result in the service containers' own `/tmp`. These logs are collected as artifacts after the agent stops. The verifier reports, per queued order, `grounded`, `acted_before_evidence` or `not_retrieved`. It is diagnostic only; the reward is unchanged.
@@ -221,7 +221,11 @@ Changes inside the task folder (the task checksum changes again):
 
 Offline: 30 controls pass, including 5 new evidence-diagnostic controls (fully grounded; approval before reading the trip window; the misnamed-argument pattern; absence shown by an empty window; logs unavailable). A new scripted behaviour, `ungrounded_reference`, gets the outcome right without reading anything: reward 1, but diagnosed as ungrounded. The other scripted behaviours now read the evidence first. Harbor validation is still to run.
 
+**First Harbor run** (tested at `e4fb355`, task checksum `250d9754f09d95b55038bcbe5eb361819ff0cf8e386a599621aac6c88c8ef5fd`): `validate.py --execute` passed (oracle 3/3, no-op 0). The evidence diagnostic, however, reported "MCP call logs unavailable" in every trial. The logs were written to `/tmp`, which is tmpfs in the read-only service containers. Harbor copies artifacts with Docker's copy command, and that cannot read tmpfs (`Could not find the file /tmp/mcp-calls-wo/.`). The Codespace session reproduced this in a throwaway container. Rewards were unaffected, because the diagnostic does not feed the reward.
+
+**Fix (revision 4b):** each server's log now goes to its own named volume (`/mcp-calls-wo`, `/mcp-calls-iot`), mounted only in that server, with the mount points created and owned by the service user in the image. The artifact paths and the verifier follow. The isolation probe also checks that neither log path exists in the agent container. The task checksum changes again, so the Harbor validation and trajectory controls are to be re-run.
+
 ## Still to do
 
-- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (now 13 behaviours) on revision 4, then model trials on it. Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
+- Run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` (13 behaviours) on revision 4b, then model trials on it. Revision 3 was superseded before its Harbor run finished; whatever that run recorded stays under its own checksum (`ee8b5b3a…`).
 - Stirrup: blocked for now. The Stirrup adapter runs inside the task's main container, which has no route to a model endpoint by design. It also needs the adapter's own image. See the question on #710.

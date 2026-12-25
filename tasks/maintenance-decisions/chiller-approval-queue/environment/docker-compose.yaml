@@ -1,7 +1,8 @@
 # Task services, following runtime/isolation/compose.yaml in AssetOpsBench:
 # the agent joins only `agent`; CouchDB joins only `database`; MCP servers join both.
-# The MCP servers run through /opt/mcp_logged.py, which logs every tool call to their own
-# /tmp (tmpfs) for the verifier's evidence diagnostic; the agent cannot reach those files.
+# The MCP servers run through /opt/mcp_logged.py, which logs every tool call for the verifier's
+# evidence diagnostic. Each log is on its own named volume, mounted only in that server, so the
+# agent cannot reach it. (Harbor cannot copy artifacts out of tmpfs, hence volumes.)
 # Passwords are disposable literals for a trial-local database with no published port.
 services:
   main:
@@ -47,9 +48,10 @@ services:
     environment:
       COUCHDB_URL: http://couchdb:5984
       COUCHDB_USERNAME: wo_runtime
-      MCP_CALL_LOG: /tmp/mcp-calls-wo/calls.jsonl
+      MCP_CALL_LOG: /mcp-calls-wo/calls.jsonl
       COUCHDB_PASSWORD: wo-disposable-pw
     networks: [agent, database]
+    volumes: ["mcp-calls-wo:/mcp-calls-wo"]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -71,9 +73,10 @@ services:
     environment:
       COUCHDB_URL: http://couchdb:5984
       COUCHDB_USERNAME: iot_runtime
-      MCP_CALL_LOG: /tmp/mcp-calls-iot/calls.jsonl
+      MCP_CALL_LOG: /mcp-calls-iot/calls.jsonl
       COUCHDB_PASSWORD: iot-disposable-pw
     networks: [agent, database]
+    volumes: ["mcp-calls-iot:/mcp-calls-iot"]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -95,3 +98,5 @@ networks:
 
 volumes:
   database:
+  mcp-calls-wo:
+  mcp-calls-iot:

@@ -1,12 +1,12 @@
 schema_version = "1.4"
 # /app/output holds the agent's decision file. /snapshot is written by the
 # trusted collect hook in the couchdb service after the agent has stopped.
-# /tmp/mcp-calls-* are the MCP servers' own call logs (diagnostic only).
+# /mcp-calls-* are the MCP servers' own call logs on named volumes (diagnostic only).
 artifacts = [
   "/app/output",
   { source = "/snapshot", service = "couchdb" },
-  { source = "/tmp/mcp-calls-wo", service = "wo-mcp" },
-  { source = "/tmp/mcp-calls-iot", service = "iot-mcp" },
+  { source = "/mcp-calls-wo", service = "wo-mcp" },
+  { source = "/mcp-calls-iot", service = "iot-mcp" },
 ]
 
 [metadata]
