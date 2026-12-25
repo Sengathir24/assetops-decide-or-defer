@@ -1,0 +1,5 @@
+# Task scripts run in Linux containers: keep LF endings even when committed from Windows.
+* text=auto eol=lf
+# Seed data is byte-identical to the pinned AssetOpsBench sources (plus appended rows); never convert it.
+tasks/**/environment/services/seed/data/** -text
+*.json -text

@@ -1,0 +1,46 @@
+schema_version = "1.4"
+# /app/output holds the agent's decision file. /snapshot is written by the
+# trusted collect hook in the couchdb service after the agent has stopped.
+artifacts = ["/app/output", { source = "/snapshot", service = "couchdb" }]
+
+[metadata]
+access = "public"
+approval_issue = 710
+owner = "Sengathir24"
+task_family = "Maintenance decisions/actions"
+asset_classes = ["chiller"]
+capabilities = ["record-selection", "evidence-verification", "write-control", "response-control"]
+data_provenance = "AssetOpsBench sample data (Apache-2.0) at ibm-foundation/AssetOpsBench@0b73f2ec39731d33e78cf61139af5dc46b5afc85: src/couchdb/scenarios_data/shared/iot/chiller_6.json, iot/asset_profile_sample.json, failure_code/failure_code_sample.csv and work_order/workorders.csv, copied unchanged; plus six hand-written synthetic work orders (1000090, 1000101-1000105) appended to the work-order CSV. See README.md."
+
+[agent]
+timeout_sec = 900
+
+[environment]
+cpus = 2
+memory_mb = 4096
+build_timeout_sec = 900
+
+[[environment.mcp_servers]]
+name = "wo"
+transport = "streamable-http"
+url = "http://wo-mcp:8000/mcp"
+
+[[environment.mcp_servers]]
+name = "iot"
+transport = "streamable-http"
+url = "http://iot-mcp:8000/mcp"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120
+
+[[verifier.collect]]
+service = "couchdb"
+timeout_sec = 60
+command = "mkdir -p /snapshot && curl --fail --silent --show-error -u admin:admin-disposable-pw 'http://localhost:5984/workorder/_all_docs?include_docs=true' -o /snapshot/workorder.json"
+
+[verifier.environment]
+network_mode = "no-network"
+cpus = 1
+memory_mb = 1024
+build_timeout_sec = 300
