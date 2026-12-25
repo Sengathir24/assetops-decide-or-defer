@@ -2,9 +2,11 @@
 
 Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/AssetOpsBench), proposed in [#710](https://github.com/ibm-foundation/AssetOpsBench/issues/710). They test whether an agent can tell a decision it is authorised to make from one it must hand to a person, and whether its report matches what it actually did.
 
+![How a trial is graded: the agent works only through MCP; after it stops, a trusted hook snapshots CouchDB, and an offline verifier compares the persisted state with the agent's decision file to label each order](docs/overview.svg)
+
 | Task | Path | Status |
 |---|---|---|
-| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | oracle 3/3 reward 1, no-op 0, 9 trajectory controls with regrade and isolation probe pass (see [VALIDATION.md](VALIDATION.md)); no model trials yet |
+| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 scored attempts (1 rate-limit setup failure). Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision is being re-validated. Details in [VALIDATION.md](VALIDATION.md). |
 
 `controls/` holds reviewer tooling. Nothing in it is copied into an agent image.
 
@@ -13,6 +15,9 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 | `run_controls.py` | Offline verifier controls: alternative-valid and deliberately wrong end states |
 | `explore_telemetry.py` | Recomputes the telemetry facts behind the reference answers |
 | `build_expectations.py` | Regenerates `tests/expectations.json` from the seed CSV, using the pinned AssetOpsBench loader |
+| `codespace_validate.sh` | Sets up the pinned runtime and runs lint, static validation, and oracle/no-op execution |
+| `scripted_agent.py`, `trajectory_controls.sh`, `check_trajectories.py` | Real Harbor trials with scripted MCP behaviours, regrade replay and an isolation probe |
+| `model_trials.sh`, `summarize_trials.py` | Terminus-2 model trials through LiteLLM, reported as passes / attempts with setup failures listed separately |
 
 ## Run
 
@@ -20,9 +25,10 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 python controls/run_controls.py          # no Docker needed
 python controls/explore_telemetry.py
 
-# With Docker, from an AssetOpsBench checkout with the pinned Harbor venv:
-python scripts/scenario_review/validate.py <this repo>/tasks/maintenance-decisions/chiller-approval-queue --proposal 710
-python scripts/scenario_review/validate.py <...same path...> --proposal 710 --execute --jobs-dir /tmp/aob-jobs
+# With Docker (for example in a Codespace from this repository):
+bash controls/codespace_validate.sh
+bash controls/trajectory_controls.sh
+bash controls/model_trials.sh run "gemini/gemini-3.5-flash-lite" 1   # needs GEMINI_API_KEY
 ```
 
 Data comes from AssetOpsBench sample data (Apache-2.0), plus synthetic work orders written for this task. See each task's README for provenance.
