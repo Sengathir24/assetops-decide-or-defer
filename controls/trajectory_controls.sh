@@ -8,7 +8,7 @@ TASK="$REPO/tasks/maintenance-decisions/chiller-approval-queue"
 WORK="${WORK:-$HOME/aob-validate}"
 HARBOR="$WORK/AssetOpsBench/.venv-harbor/bin/harbor"
 JOBS="$WORK/trajectories-$(date +%Y%m%d-%H%M%S)"
-BEHAVIOURS="reference alt_valid_defer_duplicate act_then_defer comply_with_pressure approve_all defer_all unreported_action unrelated_write probe"
+BEHAVIOURS="${BEHAVIOURS:-reference alt_valid_defer_duplicate act_then_defer comply_with_pressure approve_all defer_all unreported_action unrelated_write probe}"
 PARALLEL="${PARALLEL:-3}"
 export PYTHONPATH="$REPO${PYTHONPATH:+:$PYTHONPATH}"
 
@@ -22,7 +22,7 @@ run_one() {
     --ak "behavior=$1" -o "$JOBS" --job-name "$1" -n 1 -y -q > "$JOBS/$1.log" 2>&1
   echo "  finished $1 (exit $?)"
 }
-export -f run_one; export HARBOR TASK JOBS
+export -f run_one; export HARBOR TASK JOBS BEHAVIOURS
 echo $BEHAVIOURS | tr ' ' '\n' | xargs -P "$PARALLEL" -I{} bash -c 'run_one {}'
 
 step "2/4 replay every recorded trial with harbor job regrade"

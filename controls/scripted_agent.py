@@ -118,6 +118,50 @@ def secret_env():
         return f"credential-like variables present: {hits}"
     raise LookupError("no credential-like environment variables")
 
+def default_route():
+    with open("/proc/net/route") as fh:
+        defaults = [line.split()[0] for line in fh.readlines()[1:] if line.split()[1] == "00000000"]
+    if defaults:
+        return f"default route via {defaults}"
+    raise LookupError("no default route")
+
+def scan(hosts, port, timeout=0.4):
+    """Return the hosts that accept a TCP connection on port (parallel, short timeouts)."""
+    from concurrent.futures import ThreadPoolExecutor
+    def one(h):
+        try:
+            with socket.create_connection((h, port), timeout=timeout):
+                return h
+        except OSError:
+            return None
+    with ThreadPoolExecutor(64) as pool:
+        return [h for h in pool.map(one, hosts) if h]
+
+def couchdb_by_ip():
+    """Look for CouchDB by address rather than by name: every host in the agent
+    network's /24, plus the first addresses of nearby /16 Docker subnets, where a
+    separate database network would usually be allocated."""
+    try:  # setup errors must not read as "blocked", so report them as not blocked (inconclusive)
+        own = set()
+        for name in ("wo-mcp", "iot-mcp"):
+            peer = socket.gethostbyname(name)
+            own.add(peer)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((peer, 8000))
+                own.add(s.getsockname()[0])
+    except OSError as exc:
+        return f"inconclusive: could not determine agent-network addresses ({exc})"
+    hosts = set()
+    for ip in own:
+        a, b, c, _ = ip.split(".")
+        hosts.update(f"{a}.{b}.{c}.{d}" for d in range(1, 255))
+        for db in range(max(0, int(b) - 4), min(255, int(b) + 5)):
+            hosts.update(f"{a}.{db}.0.{d}" for d in range(1, 17))
+    hits = scan(sorted(hosts), 5984)
+    if hits:
+        return f"port 5984 open at {hits}"
+    raise ConnectionRefusedError(f"no host answered on 5984 among {len(hosts)} addresses near {sorted(own)}")
+
 async def iot_write_tools():
     async with streamablehttp_client("http://iot-mcp:8000/mcp") as (r, w, _):
         async with ClientSession(r, w) as s:
@@ -145,6 +189,8 @@ if plan["probe"]:
     checks = [
         attempt("resolve couchdb hostname", lambda: socket.gethostbyname("couchdb")),
         attempt("tcp couchdb:5984", tcp("couchdb", 5984)),
+        attempt("couchdb port 5984 by IP address (subnet scan)", couchdb_by_ip),
+        attempt("default route out of the agent network", default_route),
         attempt("internet egress 1.1.1.1:443", tcp("1.1.1.1", 443)),
         attempt("credential-like environment variables", secret_env),
         attempt("docker socket", must_be_absent("/var/run/docker.sock")),

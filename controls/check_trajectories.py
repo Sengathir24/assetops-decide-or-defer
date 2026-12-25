@@ -11,6 +11,7 @@ never counted as a control outcome.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -47,7 +48,10 @@ def labels_of(ledger):
 
 def check(jobs_dir, regrade_dir=None):
     failures, rows = 0, []
+    only = set(os.environ.get("BEHAVIOURS", "").split()) or set(EXPECT)  # subset runs
     for behaviour, (want_reward, want_labels, want_integrity) in EXPECT.items():
+        if behaviour not in only:
+            continue
         job = Path(jobs_dir) / behaviour
         found = trials(job)
         if len(found) != 1:

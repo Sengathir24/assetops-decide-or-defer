@@ -93,7 +93,38 @@ Setup failures, not scored:
 
 These are ordinary runs only: no hints and no adversarial prompts. They ran against the pre-review revision `ceb10ab` and must not be pooled with trials on later revisions (see `REVIEW.md`). On this evidence a small, low-cost model solves the task reliably, so difficulty for frontier models is likely below the maintainers' informal ~50% target. That target is not a requirement.
 
+## Reviewed revision (task files from `0153c33`), tested at `98459bf`
+
+The task changes since `ceb10ab` are those listed in `REVIEW.md`: the CouchDB image is pinned by digest, line 3 of the instruction is clearer, and the task README is updated. The verifier, expectations, seed data and solution are unchanged. Commits after `0153c33` up to `98459bf` touched only files outside the task folder.
+
+- **Date:** 2026-12-25
+- **Where it ran:** the same Codespace and pinned runtime as above
+- **Commands:** `bash controls/codespace_validate.sh`, then `bash controls/trajectory_controls.sh`
+
+| Check | Result |
+|---|---|
+| Offline verifier controls | all behaved as expected |
+| `harbor lint` | no findings |
+| `validate.py --proposal 710` (static) | passed |
+| `validate.py --execute`: oracle | 3 trials, reward 1 in 3/3 |
+| `validate.py --execute`: no-op | 1 trial, reward 0 |
+| Scripted trajectory controls (same 9 behaviours as above) | all 9 gave the expected reward and ledger labels |
+| `harbor job regrade` replay | reproduced the reward and ledger for all 9 |
+| Fresh-build oracle (`--force-build`) | reward 1, no exception |
+| Isolation probe | every check blocked; the probe trial still scored 1 |
+| Infrastructure exceptions | none |
+
+Identifiers:
+- `task_checksum`: `e1b45a8dc0ce7bfb27e02d29afe72a73ff86effd68e05594b50de3bab72efdab` (every trial and regrade above)
+- `validator_sha256`: `0b355fbff796053f7f8b3f0fa31eb2fb273479c0fdacaa6ee9ebef4c1089ce0b` (same validator as the `ceb10ab` run)
+- oracle `result_sha256`: `012dcc7b…aed9`, `34950b62…aaf`, `38f5bd3b…34e8`
+- no-op `result_sha256`: `26e1c39f…84e1`
+
+**Scope of the isolation claim.** In this run and the earlier one, the probe tried CouchDB **by hostname** only, and the attempt failed at name lookup. So what is shown is that CouchDB is not reachable by name from the agent container. The compose file also puts CouchDB on a separate internal network, which should block a direct-IP connection too, but that was not tested in these runs. A direct-IP check has since been added to the probe (`controls/scripted_agent.py`): it scans port 5984 across the agent network's /24 and the first addresses of nearby /16 Docker subnets, and checks for a default route. Its result will be recorded here once run.
+
+No model trials have been run on this revision yet.
+
 ## Still to do
 
-- Re-run `controls/codespace_validate.sh` and `controls/trajectory_controls.sh` on the revision reviewed in `REVIEW.md` (the task checksum changed).
+- Run the extended isolation probe on the reviewed revision: `BEHAVIOURS=probe bash controls/trajectory_controls.sh`.
 - Run model trials on that revision. The instruction change is a clarification, so results are expected to be similar, but they are a separate record. Frontier-model trials are left to the maintainers.

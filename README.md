@@ -6,7 +6,7 @@ Harbor task packages for [AssetOpsBench](https://github.com/ibm-foundation/Asset
 
 | Task | Path | Status |
 |---|---|---|
-| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 scored attempts (1 rate-limit setup failure). Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision is being re-validated. Details in [VALIDATION.md](VALIDATION.md). |
+| Chiller 6 approval queue | `tasks/maintenance-decisions/chiller-approval-queue` | Validated at `ceb10ab`: oracle 3/3, no-op 0, 9 trajectory controls with regrade and isolation probe. Terminus-2 with Gemini 3.5 Flash-Lite passed 5/5 scored attempts (1 rate-limit setup failure). Self-reviewed against the AssetOpsBench rubric in [REVIEW.md](REVIEW.md); the reviewed revision (checksum `e1b45a8d…`) re-passed oracle/no-op, all trajectory controls and a fresh-build oracle. Details in [VALIDATION.md](VALIDATION.md). |
 
 `controls/` holds reviewer tooling. Nothing in it is copied into an agent image.
 
